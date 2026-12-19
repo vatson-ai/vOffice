@@ -43,16 +43,16 @@
     "prepack": "node ../../scripts/copy-legal.mjs"
   },
   "dependencies": {
-    "@resvg/resvg-wasm": "2.6.2",
+    "@resvg/resvg-wasm": "catalog:",
     "fast-xml-parser": "^5.2.5",
-    "jszip": "^3.10.2",
+    "jszip": "catalog:",
     "pdf-lib": "1.17.1",
-    "roboto-fontface": "0.10.0"
+    "roboto-fontface": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

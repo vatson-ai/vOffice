@@ -76,7 +76,7 @@
 
 ## Standing rules
 
-- Read .claude/relay.md. Never merge, push protected branches, publish packages, rename the repo, touch production, provision paid services or send external messages. Branch pushes/draft PR updates are authorized.
+- Read .agents/skills/office-quality/SKILL.md. Never merge, push protected branches, publish packages, rename the repo, touch production, provision paid services or send external messages. Branch pushes/draft PR updates are authorized.
 - No permission bypass. Automatic approval review rejection is a blocker; record the reason, then choose another in-scope unit. No questions to the sleeping founder.
 - Always assert branch in the same commit command, add explicit paths, never discard others' changes. Do not touch the private application checkout or other worktrees.
 - No new code comments; keep existing unrelated comments. Frozen API meanings and existing package names/import paths stay compatible. Additive fields/new APIs preferred.
@@ -120,7 +120,7 @@
 - **First deliverable.** Iteration 1 froze the [shared source](../assets/office-quality-relay/source.json) and captured three editable public 0.3.0 files and seven reproducible renders from unchanged npm tarballs (`b4ef032`, ledger `f3e36aa`). The [baseline methods](../assets/office-quality-relay/README.md#public-library-030) record the lockfile, optional musl install issue and baseline advisory.
 - Iteration 2 authored three [independent editable references](../assets/office-quality-relay/README.md#independent-references) with seven reviewed renders (`83ded90`, ledger `b028396`). Decimal/OOXML checks covered 168 XML parts across both arms. With growth at 0% a reopened reference copy closed June at $107,440.00. The linked chart has six cached points.
 - Iteration 3 added a [local six-file gallery](../assets/office-quality-relay/gallery.html) with 17 inspected common-render images (`acf2d8b`, ledger `db5c6a1`). The independent workbook groups assumptions but splits before May in its default print layout. The [full-sheet and print evidence](../assets/office-quality-relay/README.md#common-renderer-review) captures both views. Both arms are scripted fixtures.
-- **Relay setup.** `18a7e21` added the [gates](../../.claude/relay.md) and ledger, `cbc91a3` recorded the draft PR and frozen install (local log (local, not kept)), and `ce967bb` recorded the initial STOP after the gpt-6.3-astra CLI model was unavailable. The founder resumed on Dec 15 using gpt-6.2-sol with automatic approval review. Recovery and the first substantive comparison were recorded in `b4ef032`.
+- **Relay setup.** `18a7e21` added the [gates](../../.agents/skills/office-quality/SKILL.md) and ledger, `cbc91a3` recorded the draft PR and frozen install (local log (local, not kept)), and `ce967bb` recorded the initial STOP after the gpt-6.3-astra CLI model was unavailable. The founder resumed on Dec 15 using gpt-6.2-sol with automatic approval review. Recovery and the first substantive comparison were recorded in `b4ef032`.
 - **Inherited, unpublished 0.3.1 integration.** `9d6dac6` integrated `613207e` and `7a320a9` (patched image parser, packed-consumer checks and repo metadata). `e213baa` integrated `110d2ca`, `644d6a9` and `6cb8131` ([README](../../README.md), [eve guide](../../apps/docs/content/docs/eve-use-case.mdx), [logo concepts](../assets/logo/voffice-concepts/), repo links). `6f09d6d` added [earlier render evidence](../assets/quality-031/).
 
 ## Iteration log

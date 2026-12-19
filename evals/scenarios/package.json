@@ -16,10 +16,10 @@
     "@vatsonai/office-compile": "workspace:*",
     "@vatsonai/office-read": "workspace:*",
     "@vatsonai/office-spec": "workspace:*",
-    "jszip": "^3.10.2"
+    "jszip": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "typescript": "^5.9.3"
+    "typescript": "catalog:"
   }
 }

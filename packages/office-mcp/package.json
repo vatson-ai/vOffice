@@ -57,7 +57,7 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
     "@vatsonai/office-tools": "workspace:^",
-    "zod": "^4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
@@ -65,8 +65,8 @@
     "@types/node": "^22.15.0",
     "@vatsonai/office-render": "workspace:^",
     "@vatsonai/office-spec": "workspace:^",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

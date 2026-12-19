@@ -78,7 +78,8 @@ pnpm test
 
 ## Checks
 
-CI runs all of these. Run them before you open a pull request.
+`pnpm verify` runs the repository checks, build, typecheck, lint and tests in
+one command. Run it before you open a pull request. CI runs all of these:
 
 | Command | What it checks |
 |---|---|
@@ -140,16 +141,8 @@ pnpm changeset
 Pick the bump by semver. While the packages are 0.x, a spec change that breaks
 stored specs is a minor bump and needs a migration note. The ten packages
 share one version: every release moves all ten to it, also the ones without
-changes, so packages of the same version always work together. To release:
-
-1. A maintainer runs `pnpm version-packages` on a branch. It turns the
-   changesets into version bumps and `CHANGELOG.md` entries.
-2. The branch merges through a normal pull request. On that push to main,
-   the release workflow publishes every package whose version is not on npm
-   yet, with provenance, through npm trusted publishing (no token).
-3. The maintainer runs `git pull && pnpm release:tag` on main: it tags
-   `v<version>` and every package, pushes the tags and writes the GitHub
-   release from the changelogs (`--dry-run` prints the notes first).
+changes, so packages of the same version always work together.
+[docs/releasing.md](docs/releasing.md) says how a release is made.
 
 ## Commits
 
