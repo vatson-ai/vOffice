@@ -67,7 +67,8 @@ const { released, pending } = splitChangesets(git, last.base);
 
 if (values.sync) {
   applyLastRelease(last.tag, released);
-  console.error(`files match ${last.tag}; commit them on a branch`);
+  git("add", "-A");
+  console.error(`files match ${last.tag} and are staged; commit them on a branch`);
   process.exit(0);
 }
 

@@ -1,5 +1,15 @@
 # @vatsonai/office-compile
 
+## 0.3.3
+
+### Patch Changes
+
+- 20f0f98: Update the file writers: `docx` 9.17.0, `wasm-xlsxwriter` 0.13.3 and the bundled `image-size` 2.4.
+- @vatsonai/office-read@0.3.3
+  - @vatsonai/office-render@0.3.3
+  - @vatsonai/office-spec@0.3.3
+  - @vatsonai/office-style@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-render",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Render, recalculate and validate Office files (.docx/.xlsx/.pptx) with headless LibreOffice and Poppler. Bytes in, PNGs, bytes and findings out.",
   "license": "Apache-2.0",
   "type": "module",
