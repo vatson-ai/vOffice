@@ -1,5 +1,22 @@
 # @vatsonai/office-compile
 
+## 0.3.2
+
+### Patch Changes
+
+- bc67d8e: Add opt-in Word design controls for body, title and heading typography, paragraph and heading spacing, title alignment and rules, and per-edge page margins.
+- c8f2efc: Improve editable Word tables with 11 pt data cells, widths that account for cell padding, and pagination that lets tall tables and oversized rows flow. Keep headers repeating and reduce the spacer after captionless tables.
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- Updated dependencies [aff312d]
+- Updated dependencies [bc67d8e]
+- Updated dependencies [aff312d]
+- Updated dependencies
+- Updated dependencies [f292609]
+  - @vatsonai/office-render@0.3.2
+  - @vatsonai/office-spec@0.3.2
+  - @vatsonai/office-read@0.3.2
+  - @vatsonai/office-style@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

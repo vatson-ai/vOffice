@@ -1,5 +1,12 @@
 # @vatsonai/office-spec
 
+## 0.3.2
+
+### Patch Changes
+
+- bc67d8e: Add opt-in Word design controls for body, title and heading typography, paragraph and heading spacing, title alignment and rules, and per-edge page margins.
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+
 ## 0.3.1
 
 ## 0.3.0

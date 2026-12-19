@@ -1,5 +1,29 @@
 # @vatsonai/eve-office
 
+## 0.3.2
+
+### Patch Changes
+
+- aff312d: Report bounded Word and PowerPoint review summaries and offer a targeted edit for a partially clipped PowerPoint text box. The edit moves the existing box inside the slide at its current size.
+- aff312d: Report image coverage and suggest the next range for Word and PowerPoint previews. Label automated measurement sources separately from the images available for review.
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- f292609: Report the default print layout of each visible Excel sheet in level 2 previews: the printed pages with their cell ranges, a warning when a sheet's columns need more than one page width, and a warning when a chart is cut across printed pages.
+- Updated dependencies [aff312d]
+- Updated dependencies [bc67d8e]
+- Updated dependencies [c8f2efc]
+- Updated dependencies [aff312d]
+- Updated dependencies [aff312d]
+- Updated dependencies [93dbc1e]
+- Updated dependencies
+- Updated dependencies [f292609]
+  - @vatsonai/office-render@0.3.2
+  - @vatsonai/office-tools@0.3.2
+  - @vatsonai/office-compile@0.3.2
+  - @vatsonai/office-spec@0.3.2
+  - @vatsonai/office-edit@0.3.2
+  - @vatsonai/office-read@0.3.2
+  - @vatsonai/office-style@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

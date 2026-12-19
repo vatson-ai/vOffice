@@ -57,7 +57,7 @@ The office engine needs no API key; your chosen model provider may need one.
 LibreOffice and Poppler are optional. Install them for Office page renders,
 PDF export and formula-error reports. See [setup and limits](https://office.vatson.ai/docs/getting-started).
 
-These examples describe **0.3.0**. Check your installed version with
+These examples describe the latest release. Check your installed version with
 `npm ls @vatsonai/ai-sdk-office`. Check the published version with
 `npm view @vatsonai/ai-sdk-office version` before upgrading. Keep directly
 installed `@vatsonai/*` office packages on the same release.

@@ -1,5 +1,22 @@
 # @vatsonai/office-edit
 
+## 0.3.2
+
+### Patch Changes
+
+- aff312d: Report bounded Word and PowerPoint review summaries and offer a targeted edit for a partially clipped PowerPoint text box. The edit moves the existing box inside the slide at its current size.
+- 93dbc1e: Review a rendered Word file for sparse pages and remove a confirmed standalone manual page break with an edit plan that preserves surrounding content.
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- Updated dependencies [aff312d]
+- Updated dependencies [bc67d8e]
+- Updated dependencies [c8f2efc]
+- Updated dependencies [aff312d]
+- Updated dependencies
+- Updated dependencies [f292609]
+  - @vatsonai/office-render@0.3.2
+  - @vatsonai/office-compile@0.3.2
+  - @vatsonai/office-spec@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

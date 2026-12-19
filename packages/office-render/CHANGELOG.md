@@ -1,5 +1,14 @@
 # @vatsonai/office-render
 
+## 0.3.2
+
+### Patch Changes
+
+- aff312d: Flag broken Excel chart series bindings separately from stale or missing saved numeric points, including when a PDF render refreshes the chart. Read SpreadsheetML parts with explicit namespace prefixes.
+- aff312d: Report image coverage and suggest the next range for Word and PowerPoint previews. Label automated measurement sources separately from the images available for review.
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- f292609: Report the default print layout of each visible Excel sheet in level 2 previews: the printed pages with their cell ranges, a warning when a sheet's columns need more than one page width, and a warning when a chart is cut across printed pages.
+
 ## 0.3.1
 
 ## 0.3.0

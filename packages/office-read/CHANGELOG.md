@@ -1,5 +1,11 @@
 # @vatsonai/office-read
 
+## 0.3.2
+
+### Patch Changes
+
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+
 ## 0.3.1
 
 ## 0.3.0
