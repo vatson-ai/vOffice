@@ -1,7 +1,7 @@
 // README check: every code block in README.md that follows a
 // `<!-- snippet: <path> -->` line must equal that file, so the snippets the
 // README shows are the ones `pnpm --filter office-readme-examples typecheck`
-// compiles. Usage: node scripts/readme-check.mjs
+// compiles. Usage: node tooling/readme-check.mjs
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

@@ -6,7 +6,7 @@
 //
 //   @vatsonai:registry=http://127.0.0.1:4874/
 //
-// Usage: node scripts/local-npm.mjs <tarball dir> [port=4874]
+// Usage: node tooling/local-npm.mjs <tarball dir> [port=4874]
 // Never publish to it and never use it outside a scratch project.
 
 import { createHash } from "node:crypto";

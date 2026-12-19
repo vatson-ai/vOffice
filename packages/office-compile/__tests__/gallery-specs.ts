@@ -1,6 +1,6 @@
 import type { DeckSpecInput, DocumentSpecInput, WorkbookSpecInput } from "@vatsonai/office-spec";
 
-// Specs of the example gallery (scripts/example-specs.mjs on the examples branch), copied as
+// Specs of the example gallery (tooling/example-specs.mjs on the examples branch), copied as
 // reproduction inputs for the defects its rendered previews showed. Keep them as they are.
 
 export const quarterlyUpdate: DeckSpecInput = {

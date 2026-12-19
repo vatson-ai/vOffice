@@ -11,4 +11,4 @@ The [editable nine-slide deck](seeded.pptx) extends the synthetic workshop inspe
 
 All nine slide images and both Word page images were inspected and matched byte for byte on a second run with managed LibreOfficeDev. Package checks covered both editable PowerPoint files, their embedded workbooks and the Word fixture. The ECMA-376 Transitional schema and semantic checks reported zero errors and warnings across 167 XML parts. The shared tools and the eve adapter tests exercised this behavior locally.
 
-Reproduce with `node scripts/office-quality-relay/check-preview-image-coverage.mjs <output-directory>` after building the workspace packages. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the managed LibreOffice binary and put Poppler on `PATH`.
+Reproduce with `node tooling/office-quality-relay/check-preview-image-coverage.mjs <output-directory>` after building the workspace packages. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the managed LibreOffice binary and put Poppler on `PATH`.

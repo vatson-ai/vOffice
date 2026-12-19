@@ -1,5 +1,5 @@
 // Perf budgets: compile, read and preview (level 1) on small, medium and large
-// files of each format. `node scripts/ooxml-check/perf.ts` prints the table
+// files of each format. `node tooling/ooxml-check/perf.ts` prints the table
 // that docs/quality/perf.md records; __tests__/perf.test.ts fails when a
 // step goes over its budget. Budgets are generous (several times the numbers
 // measured on a laptop) so they catch a step that turns quadratic, not noise.

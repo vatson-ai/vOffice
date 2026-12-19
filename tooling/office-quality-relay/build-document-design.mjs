@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { buildDocument } from "../../packages/office-compile/dist/index.js";
 
 const [out] = process.argv.slice(2);
-assert(out, "Usage: node scripts/office-quality-relay/build-document-design.mjs <output-directory>");
+assert(out, "Usage: node tooling/office-quality-relay/build-document-design.mjs <output-directory>");
 const source = JSON.parse(await readFile(new URL("../../docs/assets/office-quality-relay/source.json", import.meta.url), "utf8"));
 const policy = source.expensePolicy.content;
 

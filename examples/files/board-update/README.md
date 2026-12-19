@@ -2,7 +2,7 @@
 
 PowerPoint deck: [board-update.pptx](board-update.pptx)
 
-Made from a hand-written spec ([scripts/example-specs.mjs](../../../scripts/example-specs.mjs)) with `office__create_deck`. [spec.json](spec.json) is the tool input. CI re-runs it and checks the committed file still matches.
+Made from a hand-written spec ([tooling/example-specs.mjs](../../../tooling/example-specs.mjs)) with `office__create_deck`. [spec.json](spec.json) is the tool input. CI re-runs it and checks the committed file still matches.
 
 ## Brief
 

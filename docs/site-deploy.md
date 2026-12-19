@@ -39,7 +39,7 @@ For another domain, change `siteUrl` first.
 Settings, Git, Ignored Build Step, with this command:
 
 ```bash
-[ -n "$VERCEL_GIT_PREVIOUS_SHA" ] && git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- ':/apps/docs' ':/docs' ':/examples/files' ':/registry' ':/scripts/registry-build.mjs' ':/packages/*/CHANGELOG.md' ':/pnpm-lock.yaml' || exit 1
+[ -n "$VERCEL_GIT_PREVIOUS_SHA" ] && git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- ':/apps/docs' ':/docs' ':/examples/files' ':/registry' ':/tooling/registry-build.mjs' ':/packages/*/CHANGELOG.md' ':/pnpm-lock.yaml' || exit 1
 ```
 
 Vercel skips the build when the command exits 0 (nothing in those paths

@@ -61,7 +61,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "lint": "publint",
-    "prepack": "eve extension build && node ../../scripts/copy-legal.mjs"
+    "prepack": "eve extension build && node ../../tooling/copy-legal.mjs"
   },
   "dependencies": {
     "@ironcalc/nodejs": "catalog:",

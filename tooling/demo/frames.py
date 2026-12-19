@@ -1,6 +1,6 @@
 """Draws the demo frames from the scenes record.mjs captured.
 
-Usage: python3 scripts/demo/frames.py <scenes.json> <frames dir>
+Usage: python3 tooling/demo/frames.py <scenes.json> <frames dir>
 Writes frame PNGs and list.txt (an ffmpeg concat list with durations).
 Only draws what is in scenes.json: the commands that ran and their output.
 """

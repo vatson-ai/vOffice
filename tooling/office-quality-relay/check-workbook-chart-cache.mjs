@@ -6,7 +6,7 @@ import { hostRunner } from "../../packages/office-render/dist/index.js";
 import { previewResultText, runPreviewFile } from "../../packages/office-tools/dist/index.js";
 
 const [destination] = process.argv.slice(2);
-assert(destination, "Usage: node scripts/office-quality-relay/check-workbook-chart-cache.mjs <output-directory>");
+assert(destination, "Usage: node tooling/office-quality-relay/check-workbook-chart-cache.mjs <output-directory>");
 const out = resolve(destination);
 const baseline = resolve("docs/assets/office-quality-relay/public-0.3.0/cash-plan.xlsx");
 const independent = resolve("docs/assets/office-quality-relay/independent/cash-plan.xlsx");

@@ -3,7 +3,7 @@
 // format that keeps only the parts of the guide that format needs. The rules
 // are cut from officeGuide(), so a skill never contradicts the guide; each
 // skill also links to its playbooks (src/playbooks), shipped as files in its
-// references/ folder. scripts/skills-write.mjs writes them to skills/;
+// references/ folder. tooling/skills-write.mjs writes them to skills/;
 // __tests__/skills.test.ts checks the files are up to date.
 
 import { GENERIC_GUIDE_HOST, officeGuide } from "./guide";

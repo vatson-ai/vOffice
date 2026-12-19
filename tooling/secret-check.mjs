@@ -1,7 +1,7 @@
 // Secret check: fails when a tracked file holds a key-shaped value or when an
 // env file is tracked. Env vars and secrets never go into git.
-// Usage: node scripts/secret-check.mjs            tracked and unignored files
-//        node scripts/secret-check.mjs --history  every added line in `git log -p --all`
+// Usage: node tooling/secret-check.mjs            tracked and unignored files
+//        node tooling/secret-check.mjs --history  every added line in `git log -p --all`
 // The patterns are built from parts so this file does not match itself.
 
 import { execFileSync } from "node:child_process";

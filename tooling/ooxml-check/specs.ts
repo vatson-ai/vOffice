@@ -8,7 +8,7 @@ import { EXAMPLE_DECK_SPEC, EXAMPLE_DOCUMENT_SPEC, EXAMPLE_WORKBOOK_SPEC, type D
 import * as benchmark from "../../packages/office-compile/__tests__/benchmark-specs.ts";
 import * as gallery from "../../packages/office-compile/__tests__/gallery-specs.ts";
 import { HU_WORKBOOK_SPEC } from "../../test-fixtures/hu-workbook.ts";
-import { BRIEFS } from "../scorecard/briefs.ts";
+import { BRIEFS } from "../../evals/scorecard/briefs.ts";
 
 export type ExampleSpec =
   | { name: string; format: "workbook"; spec: WorkbookSpecInput }

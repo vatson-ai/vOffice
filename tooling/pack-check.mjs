@@ -9,7 +9,7 @@
 // tarball, connects a 2025-era and a 2026-07-28 MCP client over stdio and
 // calls two tools, then reads the MCP Apps preview view as a client that shows
 // apps, and on
-// Node 24 installs ai-sdk-office with ai and runs one tool. Run after `pnpm build`. Usage: node scripts/pack-check.mjs [--keep]
+// Node 24 installs ai-sdk-office with ai and runs one tool. Run after `pnpm build`. Usage: node tooling/pack-check.mjs [--keep]
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

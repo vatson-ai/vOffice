@@ -5,7 +5,7 @@ import { hostRunner } from "../../packages/office-render/dist/index.js";
 import { previewResultText, runPreviewFile } from "../../packages/office-tools/dist/index.js";
 
 const [destination] = process.argv.slice(2);
-assert(destination, "Usage: node scripts/office-quality-relay/check-workbook-print-coverage.mjs <output-directory>");
+assert(destination, "Usage: node tooling/office-quality-relay/check-workbook-print-coverage.mjs <output-directory>");
 const out = resolve(destination);
 await mkdir(out, { recursive: true });
 const host = { read: (path) => readFile(path), localRunner: hostRunner() };

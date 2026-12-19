@@ -8,7 +8,7 @@
 // instead (it must convert to one PDF page per slide); the schema and semantic
 // checks (pnpm validate:ooxml) cover decks beyond that.
 //
-//   pnpm build && node scripts/office-open-check.mjs [--fuzz 20] [--seed 1] [--only docx,xlsx,pptx] [--keep]
+//   pnpm build && node tooling/office-open-check.mjs [--fuzz 20] [--seed 1] [--only docx,xlsx,pptx] [--keep]
 //
 // --keep leaves the copies in the sandbox temp folders for a look by hand.
 //
@@ -51,10 +51,10 @@ const OPEN_TIMEOUT_S = 60;
 
 const { buildDeck, buildDocument, buildWorkbook } = await import(`${root}packages/office-compile/dist/index.js`);
 const { findOfficeTools, renderToPngs } = await import(`${root}packages/office-render/dist/index.js`);
-const { exampleSpecs } = await import(`${root}scripts/ooxml-check/specs.ts`);
+const { exampleSpecs } = await import(`${root}tooling/ooxml-check/specs.ts`);
 const fc = (await import("fast-check")).default;
 const arb = await import(`${root}test-fixtures/arbitraries.ts`);
-const JSZip = createRequire(`${root}scripts/ooxml-check/package.json`)("jszip");
+const JSZip = createRequire(`${root}tooling/ooxml-check/package.json`)("jszip");
 
 const APPS = {
   docx: { name: "Microsoft Word", bundle: "/Applications/Microsoft Word.app", container: "com.microsoft.Word" },

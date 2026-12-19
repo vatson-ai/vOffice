@@ -1,8 +1,8 @@
 # Perf budgets
 
-Compile, read and preview (level 1, no drawing) timings for small, medium and large files of each format. The specs and budgets are in `scripts/ooxml-check/perf.ts`. `scripts/ooxml-check/__tests__/perf.test.ts` runs in CI with `pnpm test` and fails when a step goes over its budget.
+Compile, read and preview (level 1, no drawing) timings for small, medium and large files of each format. The specs and budgets are in `tooling/ooxml-check/perf.ts`. `tooling/ooxml-check/__tests__/perf.test.ts` runs in CI with `pnpm test` and fails when a step goes over its budget.
 
-Measured on 2026-11-22 on an Apple Silicon laptop with Node 26. Each number is one run after a warm-up compile. To measure again, run `node scripts/ooxml-check/perf.ts`.
+Measured on 2026-11-22 on an Apple Silicon laptop with Node 26. Each number is one run after a warm-up compile. To measure again, run `node tooling/ooxml-check/perf.ts`.
 
 | Format | Size | File | Compile ms | Read ms | Preview ms |
 |---|---|---|---|---|---|
