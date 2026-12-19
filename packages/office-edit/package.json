@@ -49,7 +49,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^22.20.8",
     "@vatsonai/office-read": "workspace:^",
     "tsup": "catalog:",
     "typescript": "catalog:",

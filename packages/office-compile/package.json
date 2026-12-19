@@ -53,7 +53,7 @@
     "wasm-xlsxwriter": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^22.20.8",
     "image-size": "^2.4.0",
     "pptxgenjs": "4.0.1",
     "tsup": "catalog:",

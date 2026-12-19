@@ -20,7 +20,7 @@
     "jszip": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^22.20.8",
     "fast-check": "^4.11.0",
     "typescript": "catalog:",
     "vitest": "catalog:"

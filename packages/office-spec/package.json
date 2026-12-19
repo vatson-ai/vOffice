@@ -46,7 +46,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^22.20.8",
     "ai": "catalog:",
     "tsup": "catalog:",
     "typescript": "catalog:",

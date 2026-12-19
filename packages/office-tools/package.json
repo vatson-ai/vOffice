@@ -53,7 +53,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^22.20.8",
     "tsup": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -28,7 +28,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^22.20.8",
     "just-bash": "^3.6.4",
     "typescript": "catalog:"
   }
