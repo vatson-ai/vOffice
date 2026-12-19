@@ -6,6 +6,6 @@ export default defineConfig({
   test: {
     globals: true,
     // pnpm validate:ooxml --tests: keep every Office file a test writes.
-    setupFiles: process.env.OOXML_DUMP_DIR ? ["../../scripts/ooxml-check/vitest-dump.ts"] : [],
+    setupFiles: process.env.OOXML_DUMP_DIR ? ["../../tooling/ooxml-check/vitest-dump.ts"] : [],
     testTimeout: 60_000 },
 });

@@ -13,4 +13,4 @@ The [independent reference](../independent/cash-plan.xlsx) has a native chart li
 
 The scorecard reports numeric cache discrepancies and broken links separately. Its three workbook briefs passed, and all four 150 DPI print pages were inspected. Tests also cover sparse indexes, a hidden source sheet, quoted sheet names, uncached formulas, and broken bindings that retain a numeric cache. OOXML schema and semantic validation passed for the baseline, independent reference and seed across 42 XML parts. Chart category caches and the choice of source range require their own checks.
 
-Reproduce the paired views with `node scripts/office-quality-relay/check-workbook-chart-cache.mjs <output-directory>` after building office-render and office-tools. Use the managed LibreOffice renderer and Poppler with `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` set.
+Reproduce the paired views with `node tooling/office-quality-relay/check-workbook-chart-cache.mjs <output-directory>` after building office-render and office-tools. Use the managed LibreOffice renderer and Poppler with `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` set.

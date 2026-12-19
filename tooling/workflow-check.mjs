@@ -4,7 +4,7 @@
 // the git config. Publishing to npm (id-token) and Pages deploys are allowed.
 // Every action is pinned to a full commit SHA, so a moved tag cannot change
 // what runs.
-// Usage: node scripts/workflow-check.mjs
+// Usage: node tooling/workflow-check.mjs
 
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

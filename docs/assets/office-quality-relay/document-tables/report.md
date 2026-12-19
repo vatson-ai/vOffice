@@ -15,14 +15,14 @@ All eight page images were inspected. Native cell and paragraph text, list marku
 
 ## Reproduce the candidate
 
-Build the workspace compiler with Node 24 and run the [fixture builder](../../../../scripts/office-quality-relay/build-document-tables.mjs). The render pass used the managed documents skill and bundled LibreOfficeDev at 150 DPI.
+Build the workspace compiler with Node 24 and run the [fixture builder](../../../../tooling/office-quality-relay/build-document-tables.mjs). The render pass used the managed documents skill and bundled LibreOfficeDev at 150 DPI.
 
 ```sh
 pnpm --filter @vatsonai/office-compile build
 work=$(mktemp -d)
 runtime="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies"
 word_skill="$HOME/.codex/plugins/cache/openai-primary-runtime/documents/26.905.11957/skills/documents"
-node scripts/office-quality-relay/build-document-tables.mjs "$work"
+node tooling/office-quality-relay/build-document-tables.mjs "$work"
 for file in "$work"/*.docx; do
   "$runtime/python/bin/python3.12" "$word_skill/render_docx.py" "$file" \
     --output_dir "${file%.docx}" --dpi 150 --emit_pdf

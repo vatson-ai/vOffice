@@ -11,7 +11,7 @@
 // mount file (which CI builds and type-checks), so the registry never ships a
 // mount that does not compile.
 //
-// Usage: node scripts/registry-build.mjs [--out public] [--check]
+// Usage: node tooling/registry-build.mjs [--out public] [--check]
 //   --check     validate only, write nothing.
 //   --no-index  do not write <out>/index.html.
 

@@ -147,6 +147,28 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
+  evals/scorecard:
+    dependencies:
+      '@vatsonai/office-compile':
+        specifier: workspace:*
+        version: link:../../packages/office-compile
+      '@vatsonai/office-render':
+        specifier: workspace:*
+        version: link:../../packages/office-render
+      '@vatsonai/office-spec':
+        specifier: workspace:*
+        version: link:../../packages/office-spec
+      jszip:
+        specifier: 'catalog:'
+        version: 3.10.2
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
   examples/fixture-agent:
     dependencies:
       '@ai-sdk/openai-compatible':
@@ -572,7 +594,7 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@7.3.8(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
 
-  scripts/ooxml-check:
+  tooling/ooxml-check:
     dependencies:
       '@vatsonai/office-compile':
         specifier: workspace:*
@@ -602,28 +624,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@7.3.8(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
-
-  scripts/scorecard:
-    dependencies:
-      '@vatsonai/office-compile':
-        specifier: workspace:*
-        version: link:../../packages/office-compile
-      '@vatsonai/office-render':
-        specifier: workspace:*
-        version: link:../../packages/office-render
-      '@vatsonai/office-spec':
-        specifier: workspace:*
-        version: link:../../packages/office-spec
-      jszip:
-        specifier: 'catalog:'
-        version: 3.10.2
-    devDependencies:
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.2
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
 
 packages:
 

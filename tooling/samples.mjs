@@ -1,6 +1,6 @@
 // Sample files for the README and the docs: a workbook, a deck, a document and
 // a contract with its redline, compiled with the built packages and rendered
-// to PNG with LibreOffice and Poppler, then framed by scripts/preview-image.py
+// to PNG with LibreOffice and Poppler, then framed by tooling/preview-image.py
 // (python3 with Pillow). hero.png and redline.png are composed from them.
 // Usage: pnpm build && pnpm samples
 // Writes docs/assets/samples/<name>-<page>.png, hero.png, redline.png and
@@ -162,7 +162,7 @@ redlinePlan.ops.push({ op: "replace_text", find: "ends it under clause 5", repla
 
 const DPI = 150;
 const MAX_WIDTH = 1600;
-const image = (...args) => execFileSync("python3", [`${root}scripts/preview-image.py`, ...args]);
+const image = (...args) => execFileSync("python3", [`${root}tooling/preview-image.py`, ...args]);
 
 const outDir = `${root}docs/assets/samples`;
 const fileDir = `${outDir}/files`;

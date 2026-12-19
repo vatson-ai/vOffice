@@ -17,4 +17,4 @@ Only `word/document.xml` changed. The other 20 package entries kept their compre
 
 Candidates come from the Word body, so confirm which break caused the sparse page before editing. The preview lists up to three candidates. The edit accepts a dedicated page-break paragraph and requires a fresh preview after the copy is saved. Review used LibreOffice and Poppler. Microsoft Word pagination remains unverified.
 
-Reproduce the sequence after building the workspace with `node scripts/office-quality-relay/build-word-page-repair.mjs <output-directory>`. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the LibreOffice executable and put Poppler on `PATH`.
+Reproduce the sequence after building the workspace with `node tooling/office-quality-relay/build-word-page-repair.mjs <output-directory>`. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the LibreOffice executable and put Poppler on `PATH`.

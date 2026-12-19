@@ -3,7 +3,7 @@
 // previews and a README. Writes examples/files/<slug>/ and examples/files/README.md.
 //
 // Usage (after `pnpm build`; needs LibreOffice and Poppler for the previews):
-//   pnpm examples            deterministic examples from scripts/example-specs.mjs
+//   pnpm examples            deterministic examples from tooling/example-specs.mjs
 //   pnpm examples --live     model-made examples: runs the fixture agent's live
 //                            eval (live/files) on the model named in
 //                            EXAMPLES_MODEL (a gateway model id). Needs
@@ -17,7 +17,7 @@
 //
 // Slides are rendered at 100 dpi; sheets and pages at 150 dpi, cropped to
 // their content and scaled to at most 1400 pixels wide. Every preview gets a
-// thin grey border and a 256-colour palette (scripts/preview-image.py, which
+// thin grey border and a 256-colour palette (tooling/preview-image.py, which
 // needs python3 with Pillow).
 
 import { execFile } from "node:child_process";
@@ -149,14 +149,14 @@ async function csvPreviewWorkbook(bytes) {
 }
 
 /**
- * Frames the previews in place (scripts/preview-image.py): a sheet or page is
+ * Frames the previews in place (tooling/preview-image.py): a sheet or page is
  * cropped to its content and scaled down; every picture gets a thin border
  * and a 256-colour palette.
  */
 async function optimise(paths, type) {
   if (paths.length === 0) return;
   try {
-    await run("python3", [join(root, "scripts/preview-image.py"), "frame", FRAME[type], String(MAX_WIDTH), ...paths], { cwd: tmpdir() });
+    await run("python3", [join(root, "tooling/preview-image.py"), "frame", FRAME[type], String(MAX_WIDTH), ...paths], { cwd: tmpdir() });
   } catch (e) {
     throw new Error(`examples: python3 with Pillow is needed to frame the previews (pip install pillow)\n${e.stderr ?? e.message}`);
   }
@@ -294,7 +294,7 @@ function exampleReadme(ex) {
   const made =
     ex.source === "model"
       ? `Made by a model through the extension on ${ex.date}; ${ex.edited ? `one change to its spec: ${ex.edited}` : "unedited"}. The model got the brief below as its only user message (in the fixture agent, examples/fixture-agent) and called \`office__${ex.tool}\`${ex.attempts > 1 ? ` ${ex.attempts} times (${ex.rejected} call(s) rejected by the spec checks, then fixed by the model)` : " once"}. [spec.json](spec.json) is the tool input it sent; the file is that input run through the same tool again, because the eval sandbox is not kept.`
-      : `Made from a hand-written spec ([scripts/example-specs.mjs](../../../scripts/example-specs.mjs)) with \`office__${ex.tool}\`. [spec.json](spec.json) is the tool input. CI re-runs it and checks the committed file still matches.`;
+      : `Made from a hand-written spec ([tooling/example-specs.mjs](../../../tooling/example-specs.mjs)) with \`office__${ex.tool}\`. [spec.json](spec.json) is the tool input. CI re-runs it and checks the committed file still matches.`;
   const notes = exampleNotes[ex.slug] ?? [];
   const lines = [
     `# ${ex.title}`,
@@ -357,7 +357,7 @@ function galleryReadme(examples) {
     "",
     "Real Word, PowerPoint, Excel and CSV files made by the eve-office tools. Click a preview for the brief, the spec and every page; click the file name to download it.",
     "",
-    "- **From a spec:** hand-written specs in [scripts/example-specs.mjs](../../scripts/example-specs.mjs). `pnpm build && pnpm examples` makes them again; CI checks that the committed files still match their specs.",
+    "- **From a spec:** hand-written specs in [tooling/example-specs.mjs](../../tooling/example-specs.mjs). `pnpm build && pnpm examples` makes them again; CI checks that the committed files still match their specs.",
     "- **From a model:** a model got a short brief as its only user message and wrote the spec itself through the extension (`pnpm examples --live`, run locally). The specs are the model's (a folder README says when one was changed); `pnpm examples --respec` builds the files from them again with the current engine. The folder README notes any defect.",
     "",
     "Previews are LibreOffice renders. Office may show text and charts slightly differently.",

@@ -5,7 +5,8 @@
     "includes": [
       "packages/*/src/**",
       "packages/*/__tests__/**",
-      "scripts/**",
+      "tooling/**",
+      "evals/scorecard/**",
       "apps/docs/**",
       "!apps/docs/.source",
       "!apps/docs/public",

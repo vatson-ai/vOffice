@@ -1,7 +1,7 @@
 // pnpm validate:ooxml: every example spec compiled and checked against the
 // ECMA-376 Transitional schemas and the semantic package rules.
 //
-//   node scripts/ooxml-check/run.ts [--tests] [--no-xsd] [file-or-folder ...]
+//   node tooling/ooxml-check/run.ts [--tests] [--no-xsd] [file-or-folder ...]
 //
 // Without arguments it compiles every example spec (specs.ts) and checks the
 // committed README samples. --tests also runs the compiler and extension test

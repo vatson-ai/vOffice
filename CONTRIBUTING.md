@@ -86,7 +86,7 @@ one command. Run it before you open a pull request. CI runs all of these:
 | `pnpm build` | ESM and `.d.ts` for every package (tsup; `eve extension build` for eve-office) |
 | `pnpm typecheck` | `tsc --noEmit` in every package |
 | `pnpm lint` | `publint` on every package |
-| `pnpm check:code` | Biome lint on `packages/*/src`, `packages/*/__tests__`, `scripts` and `apps/docs` (rules and the reasons for the ones that are off in `biome.jsonc`; Biome does not format) |
+| `pnpm check:code` | Biome lint on `packages/*/src`, `packages/*/__tests__`, `tooling`, `evals/scorecard` and `apps/docs` (rules and the reasons for the ones that are off in `biome.jsonc`; Biome does not format) |
 | `pnpm test` | vitest; LibreOffice tests skip when it is not installed |
 | `pnpm pack:check` | packs each package, installs the tarballs in an empty project, compiles a sample, runs the office-mcp command over stdio, mounts eve-office in a fresh agent, runs one ai-sdk-office tool |
 | `pnpm readme:check` | the README code blocks equal the files in `examples/readme` |

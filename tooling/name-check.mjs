@@ -3,7 +3,7 @@
 // users, the GitHub organisation's display name in docs/repo-settings.md, the
 // eve registry namespace and its host, the slug proposed for the official eve
 // registry, and the MCP server's command name "<brand>-office-mcp"). The names are built from parts so this file does not match
-// itself. Usage: node scripts/name-check.mjs
+// itself. Usage: node tooling/name-check.mjs
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

@@ -6,7 +6,7 @@ import { run } from "../src/tools";
 
 describe("run", () => {
   it.skipIf(process.platform === "win32")("a timeout kills the whole process tree, not only the wrapper script", async () => {
-    // Found by scripts/office-open-check.mjs: soffice is often a shell wrapper; the timeout killed the
+    // Found by tooling/office-open-check.mjs: soffice is often a shell wrapper; the timeout killed the
     // wrapper and left LibreOffice itself running for good, holding memory and its profile.
     const dir = await mkdtemp(join(tmpdir(), "run-test-"));
     const pidFile = join(dir, "pid");

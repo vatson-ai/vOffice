@@ -3,7 +3,7 @@
 // the registry and docs/repo-settings.md use it. To move the repository,
 // change REPO_URL and run `pnpm repo:set`; `pnpm repo:check` fails when a
 // tracked file names any other GitHub repository of this project.
-// Usage: node scripts/repo-url.mjs [--write]
+// Usage: node tooling/repo-url.mjs [--write]
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ function main() {
   const write = process.argv.includes("--write");
   const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
     .split("\n")
-    .filter((f) => f && /\.(json|mdx?|ya?ml|mjs|ts|tsx)$/.test(f) && f !== "scripts/repo-url.mjs" && !f.endsWith("CHANGELOG.md") && f !== "pnpm-lock.yaml");
+    .filter((f) => f && /\.(json|mdx?|ya?ml|mjs|ts|tsx)$/.test(f) && f !== "tooling/repo-url.mjs" && !f.endsWith("CHANGELOG.md") && f !== "pnpm-lock.yaml");
   const stale = [];
   for (const file of files) {
     const text = readFileSync(`${root}${file}`, "utf8");

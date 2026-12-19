@@ -49,7 +49,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.ai6.json",
     "lint": "publint",
-    "prepack": "node ../../scripts/copy-legal.mjs"
+    "prepack": "node ../../tooling/copy-legal.mjs"
   },
   "dependencies": {
     "@vatsonai/office-tools": "workspace:^",

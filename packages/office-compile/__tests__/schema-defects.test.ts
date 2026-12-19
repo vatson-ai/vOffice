@@ -7,7 +7,7 @@ import { findOfficeTools, validatePackage } from "@vatsonai/office-render";
 import { evaluateWorkbookSpec } from "../src/xlsx/evaluate";
 import { buildDeck, buildDocument, buildWorkbook, compileDeck } from "../src";
 
-// Defects the ECMA-376 schema check (scripts/ooxml-check) and the property
+// Defects the ECMA-376 schema check (tooling/ooxml-check) and the property
 // tests (fuzz.test.ts) found in compiled files.
 
 async function deckParts(input: DeckSpecInput) {
@@ -93,7 +93,7 @@ describe("defined names Excel refuses", () => {
 
 describe("charts the writer refuses", () => {
   it("a scatter chart without categories is a spec error, not a throw", async () => {
-    // Found by the fuzzed specs of scripts/office-open-check.mjs: the xlsx writer throws "Scatter style charts must contain a 'categories' range".
+    // Found by the fuzzed specs of tooling/office-open-check.mjs: the xlsx writer throws "Scatter style charts must contain a 'categories' range".
     const spec = { sheets: [{ name: "Data", cells: [{ ref: "A1", value: 1 }, { ref: "A2", value: 2 }, { ref: "B1", value: 3 }, { ref: "B2", value: 4 }], charts: [{ type: "scatter" as const, anchor: "D2", series: [{ values: "B1:B2" }] }] }] };
     const r = await buildWorkbook(spec, { recalc: "never", evaluate: "never" });
     expect(r.ok).toBe(false);
@@ -103,7 +103,7 @@ describe("charts the writer refuses", () => {
 
 describe("layout moves that would leave the grid", () => {
   it("a sheet using the last row keeps its cells where they are when the title row cannot fit", async () => {
-    // Found by the fuzzed specs of scripts/office-open-check.mjs: the title row moved A1048576 to row 1048577 and the compiler threw.
+    // Found by the fuzzed specs of tooling/office-open-check.mjs: the title row moved A1048576 to row 1048577 and the compiler threw.
     const spec = { title: "Edge", sheets: [{ name: "Data", cells: [{ ref: "B2", value: 1 }, { ref: "A1048576", value: "last row" }, { ref: "C3", formula: "=B2+1" }] }] };
     const r = await buildWorkbook(spec, { recalc: "never", evaluate: "never" });
     expect(r.ok).toBe(true);
@@ -113,7 +113,7 @@ describe("layout moves that would leave the grid", () => {
 
 describe("numbers Excel can read", () => {
   it("very small and very large numbers are written in exponent form", async () => {
-    // Found by scripts/office-open-check.mjs: the xlsx writer prints 1e-300 as "0.000...0001" (300 digits)
+    // Found by tooling/office-open-check.mjs: the xlsx writer prints 1e-300 as "0.000...0001" (300 digits)
     // and Excel refuses to open the file; LibreOffice and the schema accept it.
     const values = [1e-300, -4.6e-234, 2.5e-30, 1.7976931348623157e308, 6.02e23, 0.1 + 0.2, 9007199254740992, 1e-7];
     const r = await buildWorkbook({ sheets: [{ name: "Data", title: false, cells: values.map((value, i) => ({ ref: `A${i + 1}`, value })) }] }, { recalc: "never", evaluate: "never" });
@@ -166,7 +166,7 @@ describe("chart text with an exclamation mark", () => {
 
 describe("table headers with a tab or line break", () => {
   it("the column name keeps the character, so it matches the header cell", async () => {
-    // Found by scripts/office-open-check.mjs: the writer put a raw tab in the tableColumn name attribute,
+    // Found by tooling/office-open-check.mjs: the writer put a raw tab in the tableColumn name attribute,
     // XML reads it as a space, the name no longer matched the header cell and Excel refused the file.
     const r = await buildWorkbook({ sheets: [{ name: "Data", title: false, cells: [], tables: [{ at: "A1", columns: [{ header: "tab\there" }, { header: "two\nlines" }], rows: [[1, 2]] }] }] }, { recalc: "never", evaluate: "never" });
     expect(r.ok).toBe(true);
@@ -179,7 +179,7 @@ describe("table headers with a tab or line break", () => {
 
 describe("a LibreOffice recalc that fails", () => {
   it("in auto mode falls back to the built-in evaluator with a warning instead of throwing", async () => {
-    // Found by scripts/office-open-check.mjs: LibreOffice failed on one fuzzed ar-SA workbook and buildWorkbook threw.
+    // Found by tooling/office-open-check.mjs: LibreOffice failed on one fuzzed ar-SA workbook and buildWorkbook threw.
     const spec = { sheets: [{ name: "Data", cells: [{ ref: "A2", value: 2 }, { ref: "B2", formula: "A2*3" }] }] };
     const tools = { soffice: "/usr/bin/false", pdftoppm: "/usr/bin/false" };
     const r = await buildWorkbook(spec, { tools });
@@ -218,7 +218,7 @@ describe("a defined name whose ref spells its own name", () => {
 
 describe("seed 11 workbooks Excel refused", () => {
   it("chart caches write very small numbers in exponent form", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): the chart's numCache held 1e-300 as a 302-character decimal.
+    // Found by tooling/office-open-check.mjs (seed 11): the chart's numCache held 1e-300 as a 302-character decimal.
     const r = await buildWorkbook({ sheets: [{ name: "Data", cells: [{ ref: "A2", value: "a" }, { ref: "A3", value: "b" }, { ref: "B2", value: 1e-300 }, { ref: "B3", value: 2 }], charts: [{ type: "column", anchor: "D2", categories: "A2:A3", series: [{ name: "S", values: "B2:B3" }] }] }] }, { recalc: "never" });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -227,7 +227,7 @@ describe("seed 11 workbooks Excel refused", () => {
   });
 
   it("a series name with quotes, brackets or a dollar sign stays literal text", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): the writer turned 'h "[ x ;:$"z6' into a <c:f> range formula.
+    // Found by tooling/office-open-check.mjs (seed 11): the writer turned 'h "[ x ;:$"z6' into a <c:f> range formula.
     const name = 'h "[ x ;:$"z6 m';
     const r = await buildWorkbook({ sheets: [{ name: "Data", cells: [{ ref: "B2", value: 1 }, { ref: "B3", value: 2 }], charts: [{ type: "area", title: "", anchor: "D2", series: [{ name, values: "B2:B3" }] }] }] }, { recalc: "never" });
     expect(r.ok).toBe(true);
@@ -238,7 +238,7 @@ describe("seed 11 workbooks Excel refused", () => {
   });
 
   it("a formula that starts or ends with an operator is a spec error", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): "=1+" reached the file and Excel refused it.
+    // Found by tooling/office-open-check.mjs (seed 11): "=1+" reached the file and Excel refused it.
     // "==1" too (seed 11): Excel reads the cell as no value at all.
     for (const formula of ["=1+", "=A1*", "=SUM(A1,)&", "= ", "==1", "=*2"]) {
       const r = await buildWorkbook({ sheets: [{ name: "Data", cells: [{ ref: "A1", value: 1 }, { ref: "B1", formula }] }] }, { recalc: "never" });
@@ -250,7 +250,7 @@ describe("seed 11 workbooks Excel refused", () => {
 
 describe("the built-in evaluator from any working directory", () => {
   it("loads IronCalc from the package itself, not only from the cwd", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): run from the repo root, the evaluator resolved IronCalc
+    // Found by tooling/office-open-check.mjs (seed 11): run from the repo root, the evaluator resolved IronCalc
     // from the cwd, failed silently, and ="a"&"b" was cached as 0 (a number) instead of "ab".
     const spec = parseWorkbookSpec({ sheets: [{ name: "Data", cells: [{ ref: "A1", value: 2 }, { ref: "C1", formula: '"a"&"b"' }] }] });
     expect(spec.ok).toBe(true);
@@ -272,7 +272,7 @@ describe("the built-in evaluator from any working directory", () => {
 
 describe("booleans in a summed range", () => {
   it.skipIf(!findOfficeTools())("cached totals match Excel, which leaves TRUE out of SUM and SUBTOTAL over a range", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): LibreOffice has no boolean type and counts TRUE as 1
+    // Found by tooling/office-open-check.mjs (seed 11): LibreOffice has no boolean type and counts TRUE as 1
     // in a range, so a table total cached 1 where Excel computes 1e-300.
     const r = await buildWorkbook(
       { sheets: [{ name: "Data", title: false, cells: [{ ref: "E1", formula: "SUM(A2:A4)" }], tables: [{ at: "A1", columns: [{ header: "Amount", total: "sum" }], rows: [[2], [true], [3]], totalsRow: true }] }] },
@@ -289,7 +289,7 @@ describe("booleans in a summed range", () => {
 
 describe("the built-in evaluator with three-digit exponents", () => {
   it("caches results of 1e100 and beyond, and of 1e-300, correctly", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): IronCalc formats E+00 with a three-digit exponent
+    // Found by tooling/office-open-check.mjs (seed 11): IronCalc formats E+00 with a three-digit exponent
     // as "E+10100", so SUM over -1.8e308 was cached as 0 and 1e-300 results came back as 0.
     const values = [1e100, -1.5e300, 1e-300, 5];
     const r = await buildWorkbook({ sheets: [{ name: "D", title: false, cells: values.flatMap((value, i) => [{ ref: `A${i + 1}`, value }, { ref: `B${i + 1}`, formula: `A${i + 1}*1` }]) }] }, { recalc: "never" });
@@ -306,7 +306,7 @@ describe("the built-in evaluator with three-digit exponents", () => {
 
 describe("a note in the last row and column", () => {
   it.skipIf(!findOfficeTools())("recalculates in LibreOffice instead of hanging it", async () => {
-    // Found by scripts/office-open-check.mjs (seed 11): LibreOffice hangs on a comment at XFD1048576.
+    // Found by tooling/office-open-check.mjs (seed 11): LibreOffice hangs on a comment at XFD1048576.
     // Recalculation does not need the notes, so the copy sent to LibreOffice has none.
     const r = await buildWorkbook({ sheets: [{ name: "D", title: false, cells: [{ ref: "A1", value: 2 }, { ref: "B1", formula: "A1*3" }, { ref: "XFD1048576", value: 1, note: "corner" }] }] }, { recalc: "always", timeoutMs: 20_000 });
     expect(r.ok).toBe(true);
@@ -319,7 +319,7 @@ describe("a note in the last row and column", () => {
 
 describe("a merge over a table", () => {
   it("is left out of the file, so Excel opens it", async () => {
-    // Found by scripts/office-open-check.mjs (seeds 23 and 41): a merge that crosses a table makes Excel refuse
+    // Found by tooling/office-open-check.mjs (seeds 23 and 41): a merge that crosses a table makes Excel refuse
     // the file. The review keeps flagging it (W7); the compiler no longer writes it.
     const r = await buildWorkbook({ sheets: [{ name: "D", title: false, cells: [], merges: ["C2:E3", "F1:G1"], tables: [{ at: "A3", columns: [{ header: "a" }, { header: "b" }, { header: "c" }], rows: [[1, 2, 3]] }] }] }, { recalc: "never" });
     expect(r.ok).toBe(true);

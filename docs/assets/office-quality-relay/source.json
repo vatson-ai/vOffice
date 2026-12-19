@@ -1,5 +1,5 @@
 {
-  "source": "scripts/samples.mjs",
+  "source": "tooling/samples.mjs",
   "expensePolicy": {
     "brief": "Create an editable internal expense policy in Word on US Letter paper. Keep the supplied policy text, spending limits, receipt rules, approval process and exclusions. Use real headings, a native table, and correctly nested numbered steps. Keep the internal version label and make the policy easy to scan.",
     "content": {

@@ -22,7 +22,7 @@ eve add @vatsonai/office
 |---|---|
 | `registry/registry.json` | Source catalog: one `registry:item` named `office`, its npm dependency, eve version range and file target |
 | `registry/extensions/office.ts` | The mount file `eve add` writes. Must equal `examples/fixture-agent/agent/extensions/office.ts`, which CI builds and type-checks |
-| `scripts/registry-build.mjs` | Checks the source and writes the static output |
+| `tooling/registry-build.mjs` | Checks the source and writes the static output |
 | `apps/docs/public/r/registry.json` | Built catalog, for `eve registry list` and `eve registry search` (not committed) |
 | `apps/docs/public/r/office.json` | Built item with the file content inlined, for `eve registry view` and `eve add` (not committed) |
 
@@ -38,7 +38,7 @@ the description or the eve version range changes.
 ## Local end-to-end check
 
 This is how the flow was checked before the packages were on npm. A small
-read-only npm registry (`scripts/local-npm.mjs`) serves the `pnpm pack`
+read-only npm registry (`tooling/local-npm.mjs`) serves the `pnpm pack`
 tarballs, so `eve add` resolves `@vatsonai/*` the same way it will from
 npmjs.org. A `file:` override does not work here: `eve add` runs `pnpm add
 @vatsonai/eve-office`, and pnpm asks npmjs.org for the latest version before it
@@ -54,7 +54,7 @@ pnpm registry:build
 
 # 2. Serve the registry and the tarballs (two terminals)
 (cd public && python3 -m http.server 4873 --bind 127.0.0.1)
-node scripts/local-npm.mjs "$TMP/tarballs" 4874
+node tooling/local-npm.mjs "$TMP/tarballs" 4874
 
 # 3. A fresh eve agent
 cd "$TMP" && npx eve@1.3.0 init agent-app -n && cd agent-app
@@ -80,7 +80,7 @@ csv) passed, 12 of 12 gates.
 
 ## Hosting
 
-Live at `https://office.vatson.ai/r/{name}.json`, served as static files by the docs site (`apps/docs`, office.vatson.ai). The docs build runs `scripts/registry-build.mjs --out apps/docs/public` first, so every docs deploy ships the registry from `registry/` in the same commit. No copy step and no product deploy.
+Live at `https://office.vatson.ai/r/{name}.json`, served as static files by the docs site (`apps/docs`, office.vatson.ai). The docs build runs `tooling/registry-build.mjs --out apps/docs/public` first, so every docs deploy ships the registry from `registry/` in the same commit. No copy step and no product deploy.
 
 The official eve registry declined the item (vercel/eve#6958: Zod 3 next to eve's Zod 4, plus native and WASM binaries). With the move to Zod 4 the first reason is gone.
 

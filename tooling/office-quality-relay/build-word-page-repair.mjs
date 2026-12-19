@@ -8,7 +8,7 @@ import { hostRunner } from "../../packages/office-render/dist/index.js";
 import { previewResultText, runEditDocument, runPreviewFile } from "../../packages/office-tools/dist/index.js";
 
 const [out] = process.argv.slice(2);
-assert(out, "Usage: node scripts/office-quality-relay/build-word-page-repair.mjs <output-directory>");
+assert(out, "Usage: node tooling/office-quality-relay/build-word-page-repair.mjs <output-directory>");
 await mkdir(out, { recursive: true });
 
 const seeded = await buildDocument({

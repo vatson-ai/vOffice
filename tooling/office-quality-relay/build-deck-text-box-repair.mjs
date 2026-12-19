@@ -9,7 +9,7 @@ import { hostRunner } from "../../packages/office-render/dist/index.js";
 import { previewResultText, runEditDeck, runPreviewFile } from "../../packages/office-tools/dist/index.js";
 
 const [destination] = process.argv.slice(2);
-assert(destination, "Usage: node scripts/office-quality-relay/build-deck-text-box-repair.mjs <output-directory>");
+assert(destination, "Usage: node tooling/office-quality-relay/build-deck-text-box-repair.mjs <output-directory>");
 const out = resolve(destination);
 await mkdir(out, { recursive: true });
 

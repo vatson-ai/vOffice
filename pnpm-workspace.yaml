@@ -2,8 +2,8 @@ packages:
   - "packages/*"
   - "apps/*"
   - "examples/*"
-  - "scripts/scorecard"
-  - "scripts/ooxml-check"
+  - "evals/scorecard"
+  - "tooling/ooxml-check"
   - "evals/scenarios"
 
 # Versions that two or more manifests share. eve and @types/node stay in each

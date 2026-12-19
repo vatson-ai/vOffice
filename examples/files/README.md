@@ -2,7 +2,7 @@
 
 Real Word, PowerPoint, Excel and CSV files made by the eve-office tools. Click a preview for the brief, the spec and every page; click the file name to download it.
 
-- **From a spec:** hand-written specs in [scripts/example-specs.mjs](../../scripts/example-specs.mjs). `pnpm build && pnpm examples` makes them again; CI checks that the committed files still match their specs.
+- **From a spec:** hand-written specs in [tooling/example-specs.mjs](../../tooling/example-specs.mjs). `pnpm build && pnpm examples` makes them again; CI checks that the committed files still match their specs.
 - **From a model:** a model got a short brief as its only user message and wrote the spec itself through the extension (`pnpm examples --live`, run locally). The specs are the model's (a folder README says when one was changed); `pnpm examples --respec` builds the files from them again with the current engine. The folder README notes any defect.
 
 Previews are LibreOffice renders. Office may show text and charts slightly differently.

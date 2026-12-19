@@ -17,4 +17,4 @@ Only the horizontal offset in `ppt/slides/slide2.xml` changed. The other 57 pack
 
 The repair handles unrotated standalone text boxes that partly intersect the slide and fit at their current size. It uses an inset on a clipped edge and can match the title's left edge when there is room. Check the repaired copy for overlap. Review used LibreOffice and Poppler. PowerPoint desktop behavior remains unverified.
 
-Reproduce after building the workspace with `node scripts/office-quality-relay/build-deck-text-box-repair.mjs <output-directory>`. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the LibreOffice executable and put Poppler on `PATH`.
+Reproduce after building the workspace with `node tooling/office-quality-relay/build-deck-text-box-repair.mjs <output-directory>`. Set `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` to the LibreOffice executable and put Poppler on `PATH`.

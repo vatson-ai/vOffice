@@ -40,7 +40,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "publint",
-    "prepack": "node ../../scripts/copy-legal.mjs"
+    "prepack": "node ../../tooling/copy-legal.mjs"
   },
   "dependencies": {
     "@ironcalc/nodejs": "catalog:",

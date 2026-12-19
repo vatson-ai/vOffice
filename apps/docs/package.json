@@ -11,7 +11,7 @@
     "typecheck": "node scripts/copy-assets.mjs && next typegen && tsc --noEmit",
     "generate": "node scripts/generate.mjs",
     "generate:check": "node scripts/generate.mjs --check",
-    "registry": "node ../../scripts/registry-build.mjs --out apps/docs/public --no-index"
+    "registry": "node ../../tooling/registry-build.mjs --out apps/docs/public --no-index"
   },
   "dependencies": {
     "fumadocs-core": "16.20.1",

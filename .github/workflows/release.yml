@@ -1,7 +1,7 @@
 name: Release
 
 # Publish-only release. GitHub Actions never writes to this repository: no
-# push, no tags, no pull requests (scripts/workflow-check.mjs enforces it).
+# push, no tags, no pull requests (tooling/workflow-check.mjs enforces it).
 #
 # 1. A maintainer runs `pnpm version-packages` on a branch, reviews the
 #    version and changelog diff, and merges it through a normal pull request.

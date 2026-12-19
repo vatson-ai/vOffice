@@ -11,8 +11,8 @@ vOffice is a public library: ten npm packages that create, edit and read Word, E
 | `packages/*` | The ten published packages. [CONTRIBUTING.md](CONTRIBUTING.md#where-things-are) says what each one does. |
 | `apps/docs` | The docs site, office.vatson.ai |
 | `examples` | Example files, README snippets and the fixture agent |
-| `evals` | Scenario checks |
-| `scripts` | Repository checks, release tools, the scorecard and the OOXML checks |
+| `evals` | The file scorecard and the scenario checks |
+| `tooling` | Repository checks, release tools and the OOXML checks |
 | `skills` | Agent Skills that we publish for users of the packages |
 | `.agents/skills` | Skills for agents that work on this repository. `.claude/skills` links here. |
 | `registry` | The eve registry items |

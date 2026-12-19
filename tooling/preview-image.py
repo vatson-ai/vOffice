@@ -1,15 +1,15 @@
 """Preview pictures for the README, the docs and examples/files (Pillow).
 
-  python3 scripts/preview-image.py frame <slide|sheet|page> <max width> <png>...
+  python3 tooling/preview-image.py frame <slide|sheet|page> <max width> <png>...
       In place: crops a printed sheet or page to its content, scales it down
       to at most <max width> pixels, draws a thin grey border and reduces it
       to a 256-colour palette. A slide keeps its whole frame.
-  python3 scripts/preview-image.py strip <out.png> <height> <png>[@<ratio>]...
+  python3 tooling/preview-image.py strip <out.png> <height> <png>[@<ratio>]...
       Puts the pictures side by side at the same height on a light grey
       backdrop that reads on light and dark pages. With @<ratio> (width over
       height), only the top of that picture is shown, cut to that ratio.
 
-Called by scripts/examples.mjs and scripts/samples.mjs.
+Called by tooling/examples.mjs and tooling/samples.mjs.
 """
 
 import sys

@@ -8,7 +8,7 @@
 // Steps:
 // 1. Pack the five packages (run `pnpm build` first) and build the registry.
 // 2. Serve the registry (public/) and a local read-only npm for @vatsonai/*
-//    (scripts/local-npm.mjs), unless --registry-url points at a live
+//    (tooling/local-npm.mjs), unless --registry-url points at a live
 //    registry and --public-npm says the packages are on npm.
 // 3. `eve init` a scratch agent, `eve registry add`, `eve add @vatsonai/office`.
 // 4. Swap in the scripted model, start `eve dev --no-ui`, send one message
@@ -20,7 +20,7 @@
 // python3 with Pillow. It checks for them first and stops with a list of what
 // is missing; it installs nothing.
 //
-// Usage: pnpm build && node scripts/demo/record.mjs
+// Usage: pnpm build && node tooling/demo/record.mjs
 //        [--registry-url https://office.vatson.ai/r/{name}.json] [--public-npm]
 //        [--out docs/assets/demo.gif] [--keep]
 
@@ -76,7 +76,7 @@ log("packing");
 for (const pkg of ["office-spec", "office-compile", "office-render", "office-read", "eve-office"]) {
   execFileSync("pnpm", ["pack", "--pack-destination", tarballs], { cwd: join(root, "packages", pkg), stdio: "ignore" });
 }
-execFileSync("node", [join(root, "scripts/registry-build.mjs"), "--out", join(work, "public")], { stdio: "ignore" });
+execFileSync("node", [join(root, "tooling/registry-build.mjs"), "--out", join(work, "public")], { stdio: "ignore" });
 
 // --- 2. servers -----------------------------------------------------------
 // Both servers run as child processes: the install steps below block this
@@ -85,7 +85,7 @@ if (!liveRegistry) {
   children.push(spawn("python3", ["-m", "http.server", String(REGISTRY_PORT), "--bind", "127.0.0.1", "--directory", join(work, "public")], { stdio: "ignore" }));
 }
 if (!publicNpm) {
-  const npm = spawn("node", [join(root, "scripts/local-npm.mjs"), tarballs, String(NPM_PORT)], { stdio: "ignore" });
+  const npm = spawn("node", [join(root, "tooling/local-npm.mjs"), tarballs, String(NPM_PORT)], { stdio: "ignore" });
   children.push(npm);
 }
 await new Promise((done) => setTimeout(done, 1000));
@@ -217,7 +217,7 @@ log("frames");
 const scenesFile = join(work, "scenes.json");
 writeFileSync(scenesFile, JSON.stringify({ scenes, renders, title: sandboxPath.split("/").pop() }));
 const frames = join(work, "frames");
-execFileSync("python3", [join(root, "scripts/demo/frames.py"), scenesFile, frames], { stdio: "inherit" });
+execFileSync("python3", [join(root, "tooling/demo/frames.py"), scenesFile, frames], { stdio: "inherit" });
 mkdirSync(resolve(out, ".."), { recursive: true });
 execFileSync(
   "ffmpeg",

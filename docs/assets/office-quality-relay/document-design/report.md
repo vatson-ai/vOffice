@@ -15,14 +15,14 @@ All eight 150 DPI images were inspected. Native XML and normalized PDF text agre
 
 ## Reproduce
 
-Build the workspace with Node 24 and run the [fixture builder](../../../../scripts/office-quality-relay/build-document-design.mjs). The render pass used the managed documents skill, bundled LibreOfficeDev and 150 DPI output.
+Build the workspace with Node 24 and run the [fixture builder](../../../../tooling/office-quality-relay/build-document-design.mjs). The render pass used the managed documents skill, bundled LibreOfficeDev and 150 DPI output.
 
 ```sh
 pnpm build
 work=$(mktemp -d)
 runtime="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies"
 word_skill="$HOME/.codex/plugins/cache/openai-primary-runtime/documents/26.905.11957/skills/documents"
-node scripts/office-quality-relay/build-document-design.mjs "$work"
+node tooling/office-quality-relay/build-document-design.mjs "$work"
 for file in "$work"/*.docx; do
   "$runtime/python/bin/python3.12" "$word_skill/render_docx.py" "$file" \
     --output_dir "${file%.docx}" --dpi 150 --emit_pdf

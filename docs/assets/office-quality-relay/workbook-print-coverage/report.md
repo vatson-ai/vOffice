@@ -15,4 +15,4 @@ The scorecard now counts both findings for its workbook briefs. The regular run 
 
 Unit tests cover a hidden middle sheet, a print area, a long multi-page sheet, a wide sheet, a repeated label column and a synthetic chart split. When the marker copy prints a different number of pages than the workbook, the preview skips the measurement and says so in `levelNote`.
 
-Rendered with desktop LibreOffice 26.2.4.2 and Poppler 26.06.0 on Node 24.22.2. Reproduce with `node scripts/office-quality-relay/check-workbook-print-coverage.mjs <output-directory>` after building office-render and office-tools, with `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` set.
+Rendered with desktop LibreOffice 26.2.4.2 and Poppler 26.06.0 on Node 24.22.2. Reproduce with `node tooling/office-quality-relay/check-workbook-print-coverage.mjs <output-directory>` after building office-render and office-tools, with `OFFICE_SOFFICE` and `OFFICE_SOFFICE_PATH` set.
