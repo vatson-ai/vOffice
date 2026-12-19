@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-read",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Office files to plain text for a model: .docx, .xlsx, .pptx and .csv bytes in, text out, with size caps and a mark on hidden sheets, rows, slides, text and comments.",
   "license": "Apache-2.0",
   "type": "module",

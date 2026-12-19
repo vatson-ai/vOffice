@@ -1,5 +1,19 @@
 # @vatsonai/eve-office
 
+## 0.3.3
+
+### Patch Changes
+
+- Dependency updates: `wasm-xlsxwriter` 0.13.2 to 0.13.3.
+- Updated dependencies [20f0f98]
+  - @vatsonai/office-compile@0.3.3
+  - @vatsonai/office-edit@0.3.3
+  - @vatsonai/office-read@0.3.3
+  - @vatsonai/office-render@0.3.3
+  - @vatsonai/office-spec@0.3.3
+  - @vatsonai/office-style@0.3.3
+  - @vatsonai/office-tools@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes

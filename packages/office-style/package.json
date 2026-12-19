@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-style",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Copy the style of an Office file: extract a StyleProfile (theme, fonts, headings, page, layouts, writing habits) from .docx, .pptx or .xlsx, turn it into rules a model can follow, and check text against it.",
   "license": "Apache-2.0",
   "type": "module",

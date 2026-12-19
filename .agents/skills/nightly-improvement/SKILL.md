@@ -19,6 +19,8 @@ Read `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` first. Their rules
 
 A Dependabot pull request of the group `dev-patches` may be merged when all of this is true: Dependabot wrote every commit, the diff changes only `devDependencies`, the catalog versions of development tools and `pnpm-lock.yaml`, each step is a patch, and every check is green. Leave every other pull request alone.
 
+On Mondays, when npm is ahead of the versions on `main`, also open a pull request from `chore/sync-<version>` with the result of `pnpm release:sync` and nothing else. Merge it when every check is green. It does not count as the one improvement.
+
 ## 3. Pick one item
 
 Take the first item that fits, in this order:
