@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
-    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@types/node": "^22.15.0",
     "@vatsonai/office-render": "workspace:^",
     "@vatsonai/office-spec": "workspace:^",
