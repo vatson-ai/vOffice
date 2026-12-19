@@ -1,6 +1,6 @@
-# Dependency updates. One grouped pull request a week for every minor and
-# patch update, major updates one by one, and the
-# GitHub Actions (pinned to commit SHAs) grouped weekly.
+# Dependency updates. Once a week: one pull request for patches of development
+# tools, one for every other minor and patch update, major updates one by one,
+# and the GitHub Actions (pinned to commit SHAs) in one group.
 #
 # eve and the Node types have more than one version here on purpose.
 # Dependabot moves every copy to one version, which breaks the oldest pins and
@@ -31,6 +31,11 @@ updates:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
     groups:
+      # Tools only. The nightly job merges this one when every check is green.
+      dev-patches:
+        dependency-type: development
+        update-types: [patch]
+      # The rest gets a review.
       weekly:
         patterns: ["*"]
         update-types: [minor, patch]

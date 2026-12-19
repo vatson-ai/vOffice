@@ -2,7 +2,7 @@
 // pipeline the eve tools use (parse, compile, recalculate, render with
 // LibreOffice, scan the PDF with Poppler). No model is called.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 
 import {
@@ -35,6 +35,7 @@ import {
 import { parseDeckSpec, parseDocumentSpec, parseWorkbookSpec, proseStats, type ProseStats, type StyleText } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 
+import { toBaseline, worseThan, type Baseline } from "./baseline.ts";
 import { BRIEFS, type Brief } from "./briefs.ts";
 import { SEEDED, type SeededBrief } from "./seeded.ts";
 import { documentTexts, wordStructure, type WordStructure } from "./word.ts";
@@ -388,7 +389,20 @@ async function main() {
     process.exitCode = 3;
     return;
   }
-  process.exitCode = passed === rows.length ? 0 : 1;
+  const baselineFile = flag("--baseline");
+  let worse: string[] = [];
+  if (baselineFile) {
+    const now = toBaseline(rows);
+    if (args.includes("--write-baseline")) {
+      await writeFile(baselineFile, `${JSON.stringify(now, null, 2)}\n`);
+      console.log(`Saved ${baselineFile}.`);
+    } else {
+      const saved = JSON.parse(await readFile(baselineFile, "utf8")) as Baseline;
+      worse = worseThan(only ? Object.fromEntries(Object.entries(saved).filter(([id]) => only.includes(id))) : saved, now);
+      console.log(worse.length ? `Worse than the baseline:\n${worse.map((w) => `- ${w}`).join("\n")}` : "No brief is worse than the baseline.");
+    }
+  }
+  process.exitCode = passed === rows.length && worse.length === 0 ? 0 : 1;
 }
 
 await main();
