@@ -1,12 +1,10 @@
 # Dependency updates. One grouped pull request a week for every minor and
-# patch update, eve on its own pull request, major updates one by one, and the
+# patch update, major updates one by one, and the
 # GitHub Actions (pinned to commit SHAs) grouped weekly.
 #
-# eve-office builds against the oldest supported eve (1.0.0) so 1.x agents
-# accept the package. The eve pull request also moves that pin, and
-# packages/eve-office/test/eve-pin.test.ts then fails: revert the change to
-# packages/eve-office/package.json in that pull request. Change the pin and
-# its peer range by hand.
+# eve and the Node types have more than one version here on purpose.
+# Dependabot moves every copy to one version, which breaks the oldest pins and
+# lowers the newest ones. It leaves them alone; change them by hand.
 
 version: 2
 updates:
@@ -23,17 +21,16 @@ updates:
     # updates do not wait.
     cooldown:
       default-days: 7
-    # Move these by hand: the Node types follow the oldest Node a package
-    # supports, and the type bundler does not support TypeScript 7 yet.
+    # Move these by hand: eve-office builds against the oldest eve it supports
+    # (1.0.0) and the examples use a newer one, the Node types follow the oldest
+    # Node a package supports, and the type bundler does not support
+    # TypeScript 7 yet.
     ignore:
+      - dependency-name: eve
       - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
     groups:
-      # First, so eve never lands in the weekly group.
-      eve:
-        patterns: [eve]
       weekly:
         patterns: ["*"]
         update-types: [minor, patch]
