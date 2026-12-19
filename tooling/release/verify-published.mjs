@@ -15,7 +15,7 @@ const version = process.argv[2] ?? "";
 if (!parseVersion(version) || version.startsWith("v")) throw new Error("usage: node tooling/release/verify-published.mjs 0.3.3");
 const names = readPackages().map((p) => p.name);
 
-const isLive = async (name) => (await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`, { cache: "no-store" })).ok;
+const isLive = async (name) => (await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/${version}`, { cache: "no-store" })).ok;
 const deadline = Date.now() + 20 * 60_000;
 for (;;) {
   const live = await Promise.all(names.map((n) => isLive(n).catch(() => false)));
