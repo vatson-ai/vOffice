@@ -13,7 +13,7 @@ Small changes are decided in the pull request. Larger ones (a new tool, a new fi
 
 ## Releases
 
-All ten packages share one version and move together. A release is a normal pull request made with `pnpm version-packages`; when it merges, CI publishes the packages to npm with provenance, and a maintainer tags the release and writes the GitHub release with `pnpm release:tag`. Versions follow semver; before 1.0, a minor version may change a spec field, and its changelog says how to move.
+All ten packages share one version and move together. Patch releases are automatic: once a day a workflow publishes the waiting changes to npm with provenance, tags them and writes the GitHub release. A maintainer starts every minor and major release. [docs/releasing.md](docs/releasing.md) has the details. Versions follow semver; before 1.0, a minor version may change a spec field, and its changelog says how to move.
 
 ## Code of conduct
 

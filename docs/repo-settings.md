@@ -66,33 +66,12 @@ packages. Nothing here is applied by code; a maintainer sets it by hand once.
 6. **Code of conduct reports** arrive through private vulnerability
    reporting (see Security above), with a title that starts with "Code of
    conduct".
-7. **First release:** on a branch, run `pnpm version-packages`. It consumes
-   `.changeset/first-release.md`, sets all ten packages to 0.1.0 and writes
-   the changelogs. Open a pull request, review, merge. The release workflow
-   then publishes the ten packages (see "Release flow").
+7. **Releases:** see [releasing.md](releasing.md).
 8. **Registry hosting:** see [registry.md](registry.md).
 
 ## Release flow
 
-GitHub Actions never writes to this repository: no push, no tags, no pull
-requests. Every workflow has read-only `contents`, every checkout drops its
-token (`persist-credentials: false`), and `pnpm workflow:check` (run in CI)
-fails on `contents: write`, `pull-requests: write`, `git push` or the
-changesets action.
-
-1. Contributors add changesets with `pnpm changeset`.
-2. To release, a maintainer runs `pnpm version-packages` on a branch,
-   commits the version and changelog changes, and merges them through a
-   normal pull request.
-3. On the push to main, `release.yml` builds, tests and runs `pack:check`.
-   It publishes only when no unconsumed changeset is left on main and at
-   least one package version is not on npm yet. `changeset publish` skips
-   versions that already exist and publishes the rest with provenance.
-4. The maintainer tags the release from their own machine:
-   `git pull && pnpm changeset tag && git push --tags`.
-
-A manual run (Actions, Release, "Run workflow") defaults to a dry run: it
-builds and prints the unpublished versions, and publishes nothing.
-
-The release job needs only `id-token: write` (provenance and trusted
-publishing). It never publishes from a pull request.
+[releasing.md](releasing.md) describes it. GitHub Actions never writes to a
+branch. Only `release.yml` may push a release tag and write a GitHub release.
+Every checkout drops its token, and `pnpm workflow:check` (run in CI) fails
+when a workflow asks for more.

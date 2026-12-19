@@ -28,7 +28,8 @@ vOffice is a public library: ten npm packages that create, edit and read Word, E
 | `pnpm pack:check` | Install the packed packages in an empty project and use them. Needs the network. |
 | `pnpm scorecard` | Make the benchmark files and score them. Needs LibreOffice and Poppler. |
 | `pnpm validate:ooxml --tests` | Check the files that the tests make against the Office schemas. |
-| `pnpm changeset` | Record a change that a user of a package can notice. |
+| `pnpm changeset` | Record a change that a user of a package can notice. Add `--empty` when a user cannot notice it. |
+| `pnpm release:sync` | Bring the versions and changelogs of the last release to your branch. Releases themselves are automatic. |
 
 ## Rules
 
