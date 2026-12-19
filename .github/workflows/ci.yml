@@ -31,6 +31,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test:tooling
       - run: pnpm name:check
       - run: pnpm repo:check
       - run: pnpm workflow:check
@@ -62,6 +63,22 @@ jobs:
           pnpm test
           pnpm --filter office-scenarios test
           pnpm pack:check
+
+  changeset:
+    # A pull request that changes package code brings a changeset. On main the
+    # job passes without a check.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Package code changes have a changeset
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tooling/release/changeset-check.mjs "$BASE"
 
   render:
     # The same tests with LibreOffice and Poppler installed, so the render,
@@ -169,7 +186,7 @@ jobs:
     # The one check branch protection requires. It passes only when every job
     # above passed, so adding or renaming a job needs no settings change.
     if: always()
-    needs: [check, render, scorecard, docs]
+    needs: [check, changeset, render, scorecard, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

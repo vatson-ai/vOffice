@@ -1,8 +1,8 @@
 # npm refuses a release
 
-**Sign:** the release workflow fails in "Publish to npm" with `EOTP` or "This operation requires a one-time password".
+**Sign:** the release workflow fails in "Publish to npm" with `ENEEDAUTH`, `E404` on a publish, or `EOTP`.
 
-**Cause:** npm did not accept the trusted publisher, so the workflow fell back to a token that needs a password. A new trusted publisher expires when it publishes nothing within 2 days ([npm docs](https://docs.npmjs.com/trusted-publishers)). Renaming the repository also breaks it.
+**Cause:** npm did not accept the trusted publisher of a package. A new trusted publisher expires when it publishes nothing within 2 days ([npm docs](https://docs.npmjs.com/trusted-publishers)). Renaming the repository also breaks it.
 
 ## Check
 
@@ -26,8 +26,8 @@ npm trust github @vatsonai/office-spec --file release.yml --repo "$repo" --allow
 
 Fix all ten before you publish. The packages depend on each other, so a partial release does not install.
 
-Then run the failed workflow again within 2 days. npm can take a few minutes to show a new version.
+Then publish within 2 days: run the Release workflow with "publish" on and the failed tag in the "tag" field. npm can take a few minutes to show a new version.
 
 ## After
 
-Install the new version in an empty folder, run `npm audit`, and make one file of each type.
+The workflow checks the new version by itself. To check it by hand, run `pnpm release:verify 0.3.3`. Then close the `release-blocked` issue.
