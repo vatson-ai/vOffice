@@ -19,6 +19,17 @@ updates:
     commit-message:
       prefix: chore(deps)
     open-pull-requests-limit: 10
+    # Wait a week: a bad or stolen release is usually found by then. Security
+    # updates do not wait.
+    cooldown:
+      default-days: 7
+    # Move these by hand: the Node types follow the oldest Node a package
+    # supports, and the type bundler does not support TypeScript 7 yet.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       # First, so eve never lands in the weekly group.
       eve:

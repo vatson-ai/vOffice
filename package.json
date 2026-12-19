@@ -7,10 +7,12 @@
     "node": "^22.18.0 || ^24.11.0 || >=26"
   },
   "scripts": {
-    "build": "pnpm -r --filter \"./packages/*\" run build",
+    "build": "turbo run build --filter \"./packages/*\"",
     "test": "pnpm -r --filter \"./packages/*\" run test",
-    "typecheck": "pnpm -r --filter \"./packages/*\" run typecheck",
-    "lint": "pnpm -r --filter \"./packages/*\" run lint",
+    "typecheck": "turbo run typecheck --filter \"./packages/*\"",
+    "lint": "turbo run lint --filter \"./packages/*\"",
+    "verify": "pnpm check:repo && pnpm build && pnpm typecheck && pnpm lint && pnpm test",
+    "check:repo": "pnpm name:check && pnpm repo:check && pnpm workflow:check && pnpm check:code && pnpm readme:check && pnpm secret:check && pnpm licences:check && pnpm registry:check",
     "check:code": "biome check --error-on-warnings",
     "pack:check": "node scripts/pack-check.mjs",
     "name:check": "node scripts/name-check.mjs",
@@ -40,9 +42,10 @@
     "@types/node": "^22.15.0",
     "fast-check": "^4",
     "publint": "^0.3.12",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "tsup": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "pnpm": {
     "overrides": {

@@ -43,13 +43,13 @@
     "prepack": "node ../../scripts/copy-legal.mjs"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "ai": "^7.1.8",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "ai": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

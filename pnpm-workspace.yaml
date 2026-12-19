@@ -6,6 +6,21 @@ packages:
   - "scripts/ooxml-check"
   - "evals/scenarios"
 
+# Versions that two or more manifests share. eve and @types/node stay in each
+# manifest: they follow the oldest version a package supports.
+catalog:
+  "@ironcalc/nodejs": "^0.9.1"
+  "@resvg/resvg-wasm": "2.6.2"
+  "ai": "^7.1.8"
+  "jszip": "^3.10.2"
+  "roboto-fontface": "0.10.0"
+  "tsup": "^9.0.0"
+  "turbo": "2.11.14"
+  "typescript": "^5.9.3"
+  "vitest": "^5.1.2"
+  "wasm-xlsxwriter": "0.13.3"
+  "zod": "^4.6.7"
+
 onlyBuiltDependencies:
   - "@ironcalc/nodejs"
   - esbuild

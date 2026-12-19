@@ -44,13 +44,13 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "jszip": "^3.10.2",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "jszip": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@vatsonai/office-read": "workspace:^",
-    "zod": "^4.6.7"
+    "zod": "catalog:"
   }
 }
