@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-tools",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "The framework-free core of the Office tools: create Word, Excel, PowerPoint and CSV files from a typed spec and read them back as text, with summaries and findings for a model. Used by the eve, MCP and AI SDK wrappers.",
   "license": "Apache-2.0",
   "type": "module",

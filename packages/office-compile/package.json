@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-compile",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Deterministic compilers from office-spec specs to Office files: WorkbookSpec to .xlsx, DeckSpec to .pptx, DocumentSpec to .docx, rows to .csv, plus review findings.",
   "license": "Apache-2.0",
   "type": "module",

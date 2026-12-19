@@ -1,5 +1,11 @@
 # @vatsonai/office-style
 
+## 0.3.3
+
+### Patch Changes
+
+- @vatsonai/office-read@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @vatsonai/ai-sdk-office
 
+## 0.3.3
+
+### Patch Changes
+
+- @vatsonai/office-tools@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes
