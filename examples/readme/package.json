@@ -18,8 +18,8 @@
     "@vatsonai/office-mcp": "workspace:*",
     "@vatsonai/office-read": "workspace:*",
     "@vatsonai/office-spec": "workspace:*",
-    "ai": "^7.1.3",
-    "eve": "1.3.0",
+    "ai": "^7.1.8",
+    "eve": "1.16.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

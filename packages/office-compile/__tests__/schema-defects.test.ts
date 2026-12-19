@@ -172,7 +172,7 @@ describe("table headers with a tab or line break", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const table = await (await JSZip.loadAsync(r.bytes)).file("xl/tables/table1.xml")!.async("string");
-    expect(table).toContain('name="tab&#9;here"');
+    expect(table).toMatch(/name="tab&#(?:9|x9);here"/);
     expect(table).toMatch(/name="two&#(?:10|xA);lines"/);
   });
 });
