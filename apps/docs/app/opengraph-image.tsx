@@ -1,6 +1,6 @@
 import { ogImage, ogSize } from "@/lib/og";
 
-export const alt = "v-office: real Office files, made by your agent";
+export const alt = "vOffice: real Office files, made by your agent";
 export const size = ogSize;
 export const contentType = "image/png";
 

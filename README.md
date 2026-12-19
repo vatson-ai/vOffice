@@ -1,4 +1,4 @@
-<h1 align="center">v-office</h1>
+<h1 align="center">vOffice</h1>
 
 <p align="center">
   <strong>Office files for the AI products you build.</strong><br>
@@ -16,7 +16,7 @@
 
 Your users want the report as a .docx, the model as an .xlsx with live
 formulas, the update as a .pptx, and their own contract back with tracked
-changes. v-office is the library behind that: your model writes a typed
+changes. vOffice is the library behind that: your model writes a typed
 spec, the engine checks it and builds the file in milliseconds, and the
 result comes back with findings the model can fix. It runs in your Node
 backend, with no API key, no account and no network calls.
@@ -40,7 +40,7 @@ moves with it, all as tracked changes the other side can accept or reject.
 
 ## Start here
 
-v-office is the new name for Vatson Office. Package names stay `@vatsonai/*`;
+vOffice is the new name for Vatson Office. Package names stay `@vatsonai/*`;
 existing imports and the MCP command still work.
 
 | Your setup | Install | Next step |
@@ -191,7 +191,7 @@ console.log(text); // [Sheet: Plan] then one line per row, cells joined by " | "
 
 ## Why not let the model write python-docx?
 
-| The model writes code for each file | v-office |
+| The model writes code for each file | vOffice |
 |---|---|
 | Hundreds of lines per file, a code sandbox, retries on errors | One typed spec; builds in milliseconds in your backend |
 | Numbers typed in as values | Live formulas and named inputs, recalculated and linted |

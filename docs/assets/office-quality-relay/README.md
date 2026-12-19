@@ -34,15 +34,14 @@ All seven images were inspected at 150 DPI. The policy fits on one page and the 
 
 ### Reproduce the baseline
 
-The isolated consumer used public npm tarballs and Node 24.24.0 to build and render. npm 11.19.0 generated the lockfile. All five Office packages in [the consumer manifest](../../../scripts/office-quality-relay/public-consumer/package.json) resolve to 0.3.0. [The lockfile](../../../scripts/office-quality-relay/public-consumer/package-lock.json) records every transitive version and tarball integrity. No overrides were applied. The production audit exited 1 with three high-severity entries along the `office-compile → pptxgenjs 4.0.1 → image-size 1.2.1` path. The image parser advisories were [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) and [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr). These fixtures supply no images to the compiler. The inherited 0.3.1 integration bundles patched dependencies.
+The isolated consumer used public npm tarballs and Node 24.24.0 to build and render. All five Office packages in [the consumer manifest](../../../scripts/office-quality-relay/public-consumer/package.json) resolve to 0.3.0. The lockfile is not kept in the repository, because it pins the vulnerable image parser of 0.3.0; transitive versions can therefore differ from the original capture. No overrides were applied. The production audit exited 1 with three high-severity entries along the `office-compile → pptxgenjs 4.0.1 → image-size 1.2.1` path. The image parser advisories were [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) and [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr). These fixtures supply no images to the compiler. The inherited 0.3.1 integration bundles patched dependencies.
 
-Set `OFFICE_SOFFICE_PATH` and `OFFICE_PDFTOPPM_PATH` to the render executables when needed. This capture used managed LibreOfficeDev 26.8.0.0.alpha0 and Poppler 26.05.0 after the desktop LibreOffice process aborted in the sandbox. The compiler inputs come from the checked-in source and [the public build script](../../../scripts/office-quality-relay/build-public.mjs). No live agent ran for this baseline. npm 11's clean-install check rejected the lock because of missing optional IronCalc musl packages, so the reproduction uses `npm install` and verifies that the lockfile stays byte-identical. From the repository root with Node 24 and Python 3.10 or later:
+Set `OFFICE_SOFFICE_PATH` and `OFFICE_PDFTOPPM_PATH` to the render executables when needed. This capture used managed LibreOfficeDev 26.8.0.0.alpha0 and Poppler 26.05.0 after the desktop LibreOffice process aborted in the sandbox. The compiler inputs come from the checked-in source and [the public build script](../../../scripts/office-quality-relay/build-public.mjs). No live agent ran for this baseline. From the repository root with Node 24 and Python 3.10 or later:
 
 ```sh
 consumer=$(mktemp -d)
-cp scripts/office-quality-relay/public-consumer/package*.json scripts/office-quality-relay/build-public.mjs "$consumer/"
+cp scripts/office-quality-relay/public-consumer/package.json scripts/office-quality-relay/build-public.mjs "$consumer/"
 (cd "$consumer" && npm install --registry=https://registry.npmjs.org --no-audit)
-cmp scripts/office-quality-relay/public-consumer/package-lock.json "$consumer/package-lock.json"
 node "$consumer/build-public.mjs" docs/assets/office-quality-relay/source.json "$consumer/output"
 python3 scripts/office-quality-relay/check-public.py docs/assets/office-quality-relay/source.json "$consumer/output"
 ```

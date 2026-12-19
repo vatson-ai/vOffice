@@ -11,4 +11,4 @@
 "@vatsonai/office-mcp": patch
 ---
 
-Name the product v-office in the package READMEs. Package names, imports and repository links stay the same.
+Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
