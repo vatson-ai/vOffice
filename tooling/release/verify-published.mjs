@@ -15,7 +15,11 @@ const version = process.argv[2] ?? "";
 if (!parseVersion(version) || version.startsWith("v")) throw new Error("usage: node tooling/release/verify-published.mjs 0.3.3");
 const names = readPackages().map((p) => p.name);
 
-const isLive = async (name) => (await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/${version}`, { cache: "no-store" })).ok;
+// npm install reads this short index. It can be minutes behind the page of a single version.
+const isLive = async (name) => {
+  const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`, { cache: "no-store", headers: { accept: "application/vnd.npm.install-v1+json" } });
+  return res.ok && version in (await res.json()).versions;
+};
 const deadline = Date.now() + 20 * 60_000;
 for (;;) {
   const live = await Promise.all(names.map((n) => isLive(n).catch(() => false)));
@@ -29,7 +33,17 @@ for (;;) {
 const app = mkdtempSync(join(tmpdir(), "office-published-"));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: app, stdio: "inherit" });
 writeFileSync(join(app, "package.json"), JSON.stringify({ name: "published-check", private: true, type: "module" }));
-run("npm", ["install", "--prefer-online", "--no-audit", "--no-fund", "--loglevel=error", ...names.map((n) => `${n}@${version}`)]);
+// Servers of the registry can disagree for a while, so the install gets a few tries.
+for (let attempt = 1; ; attempt++) {
+  try {
+    run("npm", ["install", "--prefer-online", "--no-audit", "--no-fund", "--loglevel=error", ...names.map((n) => `${n}@${version}`)]);
+    break;
+  } catch (error) {
+    if (attempt === 5) throw error;
+    console.log(`install failed, try ${attempt + 1} of 5 in a minute`);
+    await new Promise((r) => setTimeout(r, 60_000));
+  }
+}
 run("npm", ["audit", "--omit=dev", "--audit-level=high"]);
 writeFileSync(
   join(app, "check.mjs"),
