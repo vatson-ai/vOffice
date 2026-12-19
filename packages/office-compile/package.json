@@ -48,16 +48,16 @@
     "@vatsonai/office-render": "workspace:^",
     "@vatsonai/office-spec": "workspace:^",
     "@vatsonai/office-style": "workspace:^",
-    "docx": "9.16.2",
+    "docx": "9.17.0",
     "jszip": "^3.10.2",
-    "wasm-xlsxwriter": "0.13.2"
+    "wasm-xlsxwriter": "0.13.3"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "image-size": "^2.0.3",
+    "image-size": "^2.4.0",
     "pptxgenjs": "4.0.1",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

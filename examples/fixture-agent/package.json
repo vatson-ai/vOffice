@@ -17,19 +17,19 @@
     "eval:quality": "eve eval --tag quality"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.102",
+    "@ai-sdk/openai-compatible": "^3.0.107",
     "@vatsonai/eve-office": "workspace:*",
     "@vatsonai/office-compile": "workspace:*",
     "@vatsonai/office-read": "workspace:*",
     "@vatsonai/office-render": "workspace:^",
     "@vatsonai/office-spec": "workspace:*",
-    "ai": "^7.1.3",
-    "eve": "1.5.0",
+    "ai": "^7.1.8",
+    "eve": "1.16.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "just-bash": "^3.6.2",
+    "just-bash": "^3.6.4",
     "typescript": "^5.9.3"
   }
 }
