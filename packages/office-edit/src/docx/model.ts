@@ -159,6 +159,32 @@ export function sectionRange(b: Body, headingIndex: number): [number, number] {
   return [headingIndex, end];
 }
 
+export function isStandalonePageBreak(xml: string, p: XmlNode): boolean {
+  if (p.name !== "w:p" || p.children.length !== 1) return false;
+  const container = p.children[0]!;
+  if (container.children.length !== 1) return false;
+  const leaf = container.children[0]!;
+  if (leaf.children.length) return false;
+  if (container.name === "w:r" && leaf.name === "w:br") return attr(xml, leaf, "w:type") === "page";
+  if (container.name !== "w:pPr" || leaf.name !== "w:pageBreakBefore") return false;
+  const value = attr(xml, leaf, "w:val");
+  return value === undefined || value === "1" || value === "true" || value === "on";
+}
+
+export function pageBreakCandidates(b: Body): { paragraphs: number[]; omitted: number } {
+  const paragraphs: number[] = [];
+  let index = 0;
+  let omitted = 0;
+  for (const block of b.blocks) {
+    if (block.kind !== "p") continue;
+    index++;
+    if (!isStandalonePageBreak(b.xml, block.node)) continue;
+    if (paragraphs.length < 3) paragraphs.push(index);
+    else omitted++;
+  }
+  return { paragraphs, omitted };
+}
+
 export function outline(b: Body, max = 80): string[] {
   const out: string[] = [];
   let p = 0;

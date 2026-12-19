@@ -1,0 +1,1 @@
+{"name":"voffice-relay-public-baseline","version":"1.0.0","private":true,"dependencies":{"@vatsonai/office-compile":"0.3.0","@vatsonai/office-render":"0.3.0","@vatsonai/office-read":"0.3.0","@vatsonai/office-spec":"0.3.0","@vatsonai/office-style":"0.3.0"}}

@@ -3,7 +3,7 @@
 `.docx`, `.xlsx`, `.pptx` and `.csv` bytes to plain text for a model. No
 runtime dependencies; Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 

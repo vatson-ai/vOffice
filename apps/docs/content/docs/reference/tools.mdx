@@ -244,7 +244,7 @@ The edited `.xlsx` (a new file, or the same file with `inPlace` and a `.bak` cop
 
 **Edit document.** Writes a file. Edit tool.
 
-> Change an existing .docx without rebuilding it: replace text keeping its formatting, fill \{\{placeholders\}\}, insert DocumentSpec blocks before or after a heading or paragraph (a list next to a list continues its numbering), rewrite or delete a paragraph or section, add a table row, leave a comment. Set track to record the edits as tracked changes, marked word by word. Everything you do not touch stays as it was. On a missing anchor it lists the closest headings. Only for a file the person gave you (a file a create tool made is changed by calling that tool again with the fixed spec). Read the file with read_text or dryRun first, and anchor on text you saw there.
+> Change an existing .docx without rebuilding it: replace text keeping its formatting, fill \{\{placeholders\}\}, insert DocumentSpec blocks before or after a heading or paragraph (a list next to a list continues its numbering), rewrite or delete a paragraph or section, add a table row, leave a comment. Set track to record text edits as tracked changes, marked word by word. Everything you do not touch stays as it was. On a missing anchor it lists the closest headings. For a file the person gave you, read the file with read_text or dryRun first and anchor on text you saw there. The remove_page_break op also works on a generated document when preview_file identifies a standalone manual break. Confirm the candidate from rendered pages, leave out track, save a copy and preview it again. For other fixes to a generated document, correct the spec and call the create tool again.
 
 ### Input
 
@@ -327,6 +327,13 @@ Default: the end of the document
 | `index`? | `integer` (min 1, max 9,007,199,254,740,991) | 1-based paragraph number in the body |
 | `occurrence`? | `integer` (min 1, max 9,007,199,254,740,991) | Which match, when several |
 
+#### `plan.ops[]` `op: "remove_page_break"`
+
+| Field | Type | Description |
+|---|---|---|
+| `op` | `"remove_page_break"` |  |
+| `paragraph` | `integer` (min 1, max 9,007,199,254,740,991) | 1-based body paragraph number from a current preview. The paragraph must contain only a manual page break. |
+
 #### `plan.ops[]` `op: "replace_paragraph"`
 
 | Field | Type | Description |
@@ -400,7 +407,7 @@ The edited `.docx` and the list of changes; with `track`, the changes are Word t
 
 **Edit deck.** Writes a file. Edit tool.
 
-> Change an existing .pptx without rebuilding it: replace text, set the text of a placeholder or shape keeping its formatting, add a slide from a DeckSpec slide in the deck's own look, delete or move slides, update a chart's categories and series, set a table cell, set speaker notes. Everything you do not touch stays as it was. On a missing anchor it lists the slides and shapes. Only for a file the person gave you (a file a create tool made is changed by calling that tool again with the fixed spec). Read the file with read_text or dryRun first, and anchor on text you saw there.
+> Change an existing .pptx without rebuilding it: replace text, set the text of a placeholder or shape keeping its formatting, add a slide from a DeckSpec slide in the deck's own look, delete or move slides, update a chart's categories and series, set a table cell, set speaker notes. Everything you do not touch stays as it was. On a missing anchor it lists the slides and shapes. For a file the person gave you, read it with read_text or dryRun first and anchor on text you saw there. The fit_text_box op also works on a generated deck when preview_file identifies a partially off-slide text box. Confirm the clipping in the slide image, save a copy and preview it again. For other fixes to a generated deck, correct the spec and call the create tool again.
 
 ### Input
 
@@ -455,6 +462,14 @@ The edits, applied in order; the first that fails stops the plan and nothing is 
 |---|---|---|
 | `text` | `string` (max 2,000 chars) |  |
 | `level`? | `integer` (min 0, max 4) |  |
+
+#### `plan.ops[]` `op: "fit_text_box"`
+
+| Field | Type | Description |
+|---|---|---|
+| `op` | `"fit_text_box"` |  |
+| `slide` | <code>{"integer \x7c string"}</code> | 1-based slide number, or text of the slide title |
+| `shapeId` | `integer` (min 1, max 9,007,199,254,740,991) | Slide-local numeric shape ID from preview_file |
 
 #### `plan.ops[]` `op: "add_slide"`
 

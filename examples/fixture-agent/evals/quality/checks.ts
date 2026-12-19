@@ -478,6 +478,10 @@ export function checkBrief(brief: Brief, input: Record<string, unknown>): Qualit
   return { checks, invented: invented.length, placeholders: marked };
 }
 
+export function savedCoverage(brief: Brief, text: string): CheckResult {
+  return coverage(brief, [{ path: "saved file", text }]);
+}
+
 function coverage(brief: Brief, items: readonly Item[]): CheckResult {
   const text = items.map((i) => ("text" in i ? i.text : "")).join("\n").toLowerCase();
   const flat = text.replace(/(\d),(\d)/g, "$1$2");

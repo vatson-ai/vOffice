@@ -2,7 +2,7 @@ import { buildDocument } from "@vatsonai/office-compile";
 import { readText } from "@vatsonai/office-read";
 import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DOCUMENT_SPEC } from "@vatsonai/office-spec";
-import { comparePackages, editDocument, outlineDocument, type EditResult, type EditSuccess } from "../src/index";
+import { comparePackages, documentPageBreakCandidates, editDocument, outlineDocument, type EditResult, type EditSuccess } from "../src/index";
 import { OfficePackage } from "../src/package";
 import { handDocument } from "./fixtures";
 
@@ -199,6 +199,47 @@ describe("editDocument on a hand-written document", () => {
 });
 
 describe("editDocument on a compiled document", () => {
+  it("removes one candidate page break and leaves all other OOXML untouched", async () => {
+    const built = await buildDocument({
+      title: "Inspection handover",
+      blocks: [{ kind: "list", style: "number", items: ["Review open work."] }, { kind: "pageBreak" }, { kind: "paragraph", text: "File the register." }],
+    });
+    if (!built.ok) throw new Error(built.feedback);
+    const { paragraphs } = documentPageBreakCandidates(built.bytes);
+    expect(paragraphs).toEqual([3]);
+    const plan = { ops: [{ op: "remove_page_break", paragraph: paragraphs[0] }] };
+    const dryRun = await editDocument(built.bytes, plan, { dryRun: true });
+    expect(dryRun).toMatchObject({ ok: true, dryRun: true, parts: { changed: ["word/document.xml"] } });
+    expect(dryRun).not.toHaveProperty("bytes");
+    const repaired = ok(await editDocument(built.bytes, plan));
+    const cmp = comparePackages(built.bytes, repaired.bytes);
+    expect(cmp.changed).toEqual(["word/document.xml"]);
+    expect(cmp.recompressed).toEqual([]);
+    expect(doc(repaired.bytes)).toEqual(doc(built.bytes).replace("<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>", ""));
+    expect(documentPageBreakCandidates(repaired.bytes)).toEqual({ paragraphs: [], omitted: 0 });
+    expect(await editDocument(repaired.bytes, plan)).toMatchObject({ ok: false, op: 1 });
+    expect(await editDocument(built.bytes, { ...plan, track: { author: "Reviewer" } })).toMatchObject({ ok: false, op: 1 });
+  });
+
+  it("offers run breaks within the response budget and excludes paragraphs with other content or properties", async () => {
+    const src = new OfficePackage(handDocument());
+    const xml = src.need("word/document.xml").replace(
+      "<w:body>",
+      '<w:body><w:p><w:pPr><w:pageBreakBefore w:val="0"/></w:pPr></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/><w:t>Keep this text.</w:t></w:r></w:p>' +
+        "<w:p><w:pPr><w:pageBreakBefore/><w:sectPr/></w:pPr></w:p>" +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'.repeat(5),
+    );
+    src.write("word/document.xml", xml);
+    const { bytes } = src.save();
+    expect(documentPageBreakCandidates(bytes)).toEqual({ paragraphs: [4, 5, 6], omitted: 2 });
+    for (const paragraph of [1, 2, 3]) {
+      expect(await editDocument(bytes, { ops: [{ op: "remove_page_break", paragraph }] })).toMatchObject({ ok: false, op: 1 });
+    }
+    const edited = ok(await editDocument(bytes, { ops: [{ op: "remove_page_break", paragraph: 4 }] }));
+    expect(doc(edited.bytes)).toEqual(xml.replace('<w:p><w:r><w:br w:type="page"/></w:r></w:p>', ""));
+  });
+
   it("adds a section after the last one and keeps the rest of the package", async () => {
     const built = await buildDocument(EXAMPLE_DOCUMENT_SPEC);
     if (!built.ok) throw new Error(built.feedback);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportPdf, PdfExportUnavailableError, pageRangeFilter, pdfConvertArg, previewFile } from "../src";
+import { exportPdf, parsePages, PdfExportUnavailableError, pageRangeFilter, pdfConvertArg, previewFile } from "../src";
 import { formatNumber } from "../src/preview/numfmt";
 import { buildXlsx, toBytes } from "./fixtures";
 
@@ -23,6 +23,11 @@ describe("formatNumber (level 1.5 sheet values)", () => {
 });
 
 describe("PDF export options", () => {
+  it("limits the work of selecting pages to the actual range", () => {
+    expect(parsePages("1-99999999999999999999", 9, 6)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(parsePages("100000-99999999999999999999,9", 9, 6)).toEqual([9]);
+  });
+
   it("turns a page list into LibreOffice's PageRange", () => {
     expect(pageRangeFilter("1-3, 5")).toBe("1-3;5");
     expect(pageRangeFilter("4-2")).toBe("2-4");

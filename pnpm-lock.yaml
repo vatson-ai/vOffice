@@ -119,6 +119,9 @@ importers:
       '@vatsonai/office-compile':
         specifier: workspace:*
         version: link:../../packages/office-compile
+      '@vatsonai/office-read':
+        specifier: workspace:*
+        version: link:../../packages/office-read
       '@vatsonai/office-render':
         specifier: workspace:^
         version: link:../../packages/office-render

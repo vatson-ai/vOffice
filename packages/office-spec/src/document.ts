@@ -202,10 +202,35 @@ export const DocumentBlockSchema = z.discriminatedUnion("kind", [
 export type DocumentBlock = z.output<typeof DocumentBlockSchema>;
 export type DocumentBlockKind = DocumentBlock["kind"];
 
+const MarginPt = z.number().min(36).max(144).optional();
+
 export const PageSetupSchema = z
   .object({
     size: z.enum(["A4", "Letter"]).optional().describe("Default: Letter for en-US, A4 for every other locale"),
     orientation: z.enum(["portrait", "landscape"]).default("portrait"),
+    marginsPt: z
+      .object({ top: MarginPt, bottom: MarginPt, left: MarginPt, right: MarginPt })
+      .strict()
+      .optional()
+      .describe("Page margins in points (72 pt = 1 inch), measured from each edge in portrait and landscape sections. Each omitted edge defaults to 72 pt."),
+  })
+  .strict();
+
+const HeadingSizePt = z.number().min(10).max(36).optional();
+
+export const DocumentDesignSchema = z
+  .object({
+    bodySizePt: z.number().min(9).max(16).optional().describe("Body text size in points. Default: 11 pt."),
+    titleSizePt: z.number().min(16).max(48).optional().describe("Block or cover title size in points. Default: 24 pt."),
+    heading1SizePt: HeadingSizePt.describe("Level 1 heading size in points. Default: 15 pt."),
+    heading2SizePt: HeadingSizePt.describe("Level 2 heading size in points. Default: 12.5 pt."),
+    heading3SizePt: HeadingSizePt.describe("Level 3 heading size in points. Default: 11 pt."),
+    lineHeight: z.number().min(1).max(1.8).optional().describe("Default paragraph line spacing as a multiple of single spacing. Default: 1."),
+    paragraphAfterPt: z.number().min(0).max(24).optional().describe("Space after a body paragraph in points. Default: 6 pt."),
+    headingBeforePt: z.number().min(0).max(36).optional().describe("Space before headings in points. Applies the same value to levels 1 to 3."),
+    headingAfterPt: z.number().min(0).max(24).optional().describe("Space after headings in points. Applies the same value to levels 1 to 3."),
+    titleAlignment: z.enum(["left", "center"]).optional().describe("Alignment of the block or cover title and subtitle. Default: left."),
+    titleRule: z.boolean().optional().describe("Show the accent rule on the block or cover title area. Default: true."),
   })
   .strict();
 
@@ -252,6 +277,7 @@ export const DocumentSpecSchema = z
       .optional()
       .describe('"block" (default): the title and subtitle at the top of page 1. "cover": a title page on its own (title lower on the page, then a page break; no header or footer on it unless firstPage says). "none": no title on the page (a letter, a memo): `title` names the file only'),
     font: z.string().min(1).max(64).optional().describe("One font for body and headings; default Calibri"),
+    design: DocumentDesignSchema.optional().describe("Optional Word typography, paragraph spacing, heading spacing and title presentation."),
     page: PageSetupSchema.prefault({}),
     header: z.string().max(200).optional().describe("Text at the top of every page"),
     footer: z.string().max(200).optional().describe("Text at the bottom of every page"),

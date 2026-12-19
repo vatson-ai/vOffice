@@ -27,6 +27,11 @@ and Title Case titles, and typing rates into formulas instead of input cells.
     reads, and no formula types the rate.
   - `results` (workbooks): IronCalc computes the spec, and the closing cash or
     the total variance the brief implies must appear among the results.
+- `savedFile` reads the last successful create call’s output path from the
+  session sandbox at turn end. The quality eval requires the local target.
+  It records the saved bytes’ SHA-256 and length, checks Office package entry
+  integrity and readback coverage, and checks workbook results in the saved
+  formula caches. The tool-input checks above still run.
 - Live lane: `FIXTURE_MODEL=<gateway model> pnpm --filter office-fixture-agent eval:quality -- --json > out.json`,
   then `node examples/fixture-agent/scripts/quality-summary.mjs out.json`.
   Offline: `quality-checks.eval.ts` runs the checks on clean and seeded inputs

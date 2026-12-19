@@ -20,6 +20,7 @@
     "@ai-sdk/openai-compatible": "^3.0.102",
     "@vatsonai/eve-office": "workspace:*",
     "@vatsonai/office-compile": "workspace:*",
+    "@vatsonai/office-read": "workspace:*",
     "@vatsonai/office-render": "workspace:^",
     "@vatsonai/office-spec": "workspace:*",
     "ai": "^7.1.3",

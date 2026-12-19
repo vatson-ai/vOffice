@@ -6,7 +6,7 @@ icon: FileType
 
 A `DocumentSpec` is a title and a list of blocks: `heading`, `paragraph`, `list`, `table`, `pageBreak`, `toc`, `image`, `section` and `definitions`. Headings get real heading styles, lists get Word numbering (never typed "1." or "-"), and tables get the dark header band and a totals row when asked. Page setup, header, footer, page numbers, comments and tracked changes are fields of the spec.
 
-<Figure src="/media/samples/expense-policy-1.png" alt="Expense policy document with headings, a table of limits and a numbered list" width={1051} height={1307} caption="An expense policy from a DocumentSpec, as LibreOffice renders it" className="max-w-md" />
+<Figure src="/media/samples/expense-policy-1.png" alt="Expense policy document with headings, a table of limits and a numbered list" width={1051} height={1274} caption="An expense policy from a DocumentSpec, as LibreOffice renders it" className="max-w-md" />
 
 ## Smallest example
 
@@ -135,7 +135,7 @@ The spec behind the [expense policy](https://github.com/vatson-ai/vOffice/tree/m
             "level": 1
           },
           {
-            "text": "Attach every receipt",
+            "text": "Attach the receipts required by the table",
             "level": 1
           },
           "Send the form to your manager for approval",
@@ -189,6 +189,7 @@ Generated from the schema the tools send to the model. A field with `?` is optio
 | `subtitle`? | `string` (max 300 chars) |  |
 | `titleStyle`? | <code>{"\"block\" \x7c \"cover\" \x7c \"none\""}</code> | "block" (default): the title and subtitle at the top of page 1. "cover": a title page on its own (title lower on the page, then a page break; no header or footer on it unless firstPage says). "none": no title on the page (a letter, a memo): `title` names the file only |
 | `font`? | `string` (max 64 chars) | One font for body and headings; default Calibri |
+| `design`? | `object` | Optional Word typography, paragraph spacing, heading spacing and title presentation. |
 | `page`? | `object` |  |
 | `header`? | `string` (max 200 chars) | Text at the top of every page |
 | `footer`? | `string` (max 200 chars) | Text at the bottom of every page |
@@ -198,12 +199,42 @@ Generated from the schema the tools send to the model. A field with `?` is optio
 | `trackChanges`? | `object` | Author and date of the ins/del/change marks |
 | `blocks` | `object[]` (at least 1, at most 2,000) |  |
 
+#### `design`
+
+Optional Word typography, paragraph spacing, heading spacing and title presentation.
+
+| Field | Type | Description |
+|---|---|---|
+| `bodySizePt`? | `number` (min 9, max 16) | Body text size in points. Default: 11 pt. |
+| `titleSizePt`? | `number` (min 16, max 48) | Block or cover title size in points. Default: 24 pt. |
+| `heading1SizePt`? | `number` (min 10, max 36) | Level 1 heading size in points. Default: 15 pt. |
+| `heading2SizePt`? | `number` (min 10, max 36) | Level 2 heading size in points. Default: 12.5 pt. |
+| `heading3SizePt`? | `number` (min 10, max 36) | Level 3 heading size in points. Default: 11 pt. |
+| `lineHeight`? | `number` (min 1, max 1.8) | Default paragraph line spacing as a multiple of single spacing. Default: 1. |
+| `paragraphAfterPt`? | `number` (min 0, max 24) | Space after a body paragraph in points. Default: 6 pt. |
+| `headingBeforePt`? | `number` (min 0, max 36) | Space before headings in points. Applies the same value to levels 1 to 3. |
+| `headingAfterPt`? | `number` (min 0, max 24) | Space after headings in points. Applies the same value to levels 1 to 3. |
+| `titleAlignment`? | <code>{"\"left\" \x7c \"center\""}</code> | Alignment of the block or cover title and subtitle. Default: left. |
+| `titleRule`? | `boolean` | Show the accent rule on the block or cover title area. Default: true. |
+
 #### `page`
 
 | Field | Type | Description |
 |---|---|---|
 | `size`? | <code>{"\"A4\" \x7c \"Letter\""}</code> | Default: Letter for en-US, A4 for every other locale |
 | `orientation`? | <code>{"\"portrait\" \x7c \"landscape\""}</code> |  |
+| `marginsPt`? | `object` | Page margins in points (72 pt = 1 inch), measured from each edge in portrait and landscape sections. Each omitted edge defaults to 72 pt. |
+
+#### `page.marginsPt`
+
+Page margins in points (72 pt = 1 inch), measured from each edge in portrait and landscape sections. Each omitted edge defaults to 72 pt.
+
+| Field | Type | Description |
+|---|---|---|
+| `top`? | `number` (min 36, max 144) |  |
+| `bottom`? | `number` (min 36, max 144) |  |
+| `left`? | `number` (min 36, max 144) |  |
+| `right`? | `number` (min 36, max 144) |  |
 
 #### `firstPage`
 

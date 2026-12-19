@@ -617,12 +617,13 @@ export function tableColumns(
   rows: readonly string[][],
   width: number,
   fontPt: number,
+  cellPad = CELL_PAD,
 ): { colW: number[]; wordsFit: boolean } {
   const cells = (ci: number) => rows.map((r) => r[ci] ?? "");
   // The header row is bold, and the width estimate runs a little short for some fonts: a word that only
   // just fits on paper breaks inside the word ("Mediu-m") on screen, so the narrowest width keeps a margin.
-  const minW = columns.map((h, ci) => Math.max(textWidth(h, fontPt, true) * BOLD_WIDTH, ...cells(ci).map((t) => textWidth(t, fontPt, true))) * WORD_SAFETY + CELL_PAD);
-  const wantW = columns.map((h, ci) => Math.max(0.6, textWidth(h, fontPt) * BOLD_WIDTH, ...cells(ci).map((t) => textWidth(t, fontPt))) + CELL_PAD);
+  const minW = columns.map((h, ci) => Math.max(textWidth(h, fontPt, true) * BOLD_WIDTH, ...cells(ci).map((t) => textWidth(t, fontPt, true))) * WORD_SAFETY + cellPad);
+  const wantW = columns.map((h, ci) => Math.max(0.6, textWidth(h, fontPt) * BOLD_WIDTH, ...cells(ci).map((t) => textWidth(t, fontPt))) + cellPad);
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   if (sum(wantW) <= width) return { colW: wantW.map((w) => (w / sum(wantW)) * width), wordsFit: true };
   if (sum(minW) >= width) return { colW: minW.map((w) => (w / sum(minW)) * width), wordsFit: sum(minW) <= width };

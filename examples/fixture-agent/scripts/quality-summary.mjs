@@ -5,14 +5,14 @@
 
 import { readFileSync } from "node:fs";
 
-const CHECKS = ["file", "invented", "topics", "emDash", "sentenceCase", "inputs", "results", "placeholders", "coverage"];
+const CHECKS = ["savedFile", "topics", "emDash", "sentenceCase", "inputs", "results", "placeholders", "coverage"];
 
 for (const path of process.argv.slice(2)) {
   const raw = readFileSync(path, "utf8");
   const report = JSON.parse(raw.slice(raw.search(/^\{/m)));
   const results = report.results.filter((r) => r.id.startsWith("live/quality"));
   const model = [...new Set(results.flatMap((r) => r.result?.derived?.models ?? []))].join(", ") || "unknown model";
-  const head = ["Brief", "Invented", "Placeholders", "Warnings left", "Asked", ...CHECKS.slice(2), "Pass"];
+  const head = ["Brief", "Invented", "Placeholders", "Warnings left", "Asked", ...CHECKS, "Pass"];
   const lines = [`### ${model}`, "", `| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`];
   let invented = 0;
   let warnings = 0;
@@ -29,7 +29,7 @@ for (const path of process.argv.slice(2)) {
     if (r.verdict === "passed") passed++;
     const cell = (k) => (!by[k] ? "-" : by[k].passed ? "ok" : `fail (${by[k].metadata?.items?.length ?? "?"})`);
     const name = `${id}${by.file?.passed === false ? " (no file)" : ""}`;
-    lines.push(`| ${[name, n, stat("placeholders"), w ?? "-", stat("asked"), ...CHECKS.slice(2).map(cell), r.verdict === "passed" ? "yes" : "no"].join(" | ")} |`);
+    lines.push(`| ${[name, n, stat("placeholders"), w ?? "-", stat("asked"), ...CHECKS.map(cell), r.verdict === "passed" ? "yes" : "no"].join(" | ")} |`);
   }
   lines.push("", `${passed}/${results.length} briefs pass every check; ${invented} invented facts; ${warnings} findings left.`, "");
   console.log(lines.join("\n"));

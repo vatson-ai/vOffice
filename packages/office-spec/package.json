@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-spec",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Typed specs (zod) for generated Office files: WorkbookSpec (.xlsx), DeckSpec (.pptx) and DocumentSpec (.docx), with parse, normalise, spec checks, design rules and locale conventions.",
   "license": "Apache-2.0",
   "type": "module",

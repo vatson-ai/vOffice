@@ -5,7 +5,7 @@ The style of a `.docx`, `.pptx` or `.xlsx` as data: a versioned
 model can follow, and a check of new text against it. Deterministic, no
 network; Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 

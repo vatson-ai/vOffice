@@ -8,6 +8,7 @@ import {
   HeadingLevel,
   ImageRun,
   LevelFormat,
+  LineRuleType,
   type ILevelsOptions,
   Packer,
   PageBreak,
@@ -25,11 +26,12 @@ import {
   TableLayoutType,
   TableRow,
   TextRun,
+  VerticalAlignTable,
   WidthType,
 } from "docx";
 import { estimatePageNumbers } from "docx/layout";
 import JSZip from "jszip";
-import { BOLD_WIDTH, textWidth } from "@vatsonai/office-render";
+import { BOLD_WIDTH, LINE_EM, textWidth, wrappedLines } from "@vatsonai/office-render";
 import { type ChangeKind, type DocumentBlock, type DocumentSpec, FONT_FAMILY, type ListItem, formatMoney, listItemParts, moneyColumns, PALETTE, SPACING_SCALE, type SpecIssue, TYPE_SCALE } from "@vatsonai/office-spec";
 import { finishMetadata, type Provenance } from "../metadata";
 import { columnDecimals, tableColumns, withTotals } from "../pptx/compile";
@@ -80,7 +82,8 @@ const NUMBERS = "numbers";
 const CLAUSES = "clauses";
 
 /** Half-points, as Word stores font sizes. */
-const pt = (n: number) => n * 2;
+const pt = (n: number) => Math.round(n * 2);
+const twips = (n: number) => Math.round(n * 20);
 
 export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentOptions = {}): Promise<CompiledDocument> {
   const font = spec.font ?? opts.defaultFont ?? FONT_FAMILY;
@@ -89,6 +92,23 @@ export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentO
   const numberFormat = new Intl.NumberFormat(lang);
   const warnings: SpecIssue[] = [];
   const titleStyle = spec.titleStyle ?? "block";
+  const design = spec.design;
+  const bodySize = design?.bodySizePt ?? T.body;
+  const bodyAfter = design?.paragraphAfterPt === undefined ? SPACING.after : twips(design.paragraphAfterPt);
+  const bodyLine = design?.lineHeight === undefined ? SPACING.line : Math.round(design.lineHeight * 240);
+  const titleAlignment = design?.titleAlignment ? ALIGN[design.titleAlignment] : undefined;
+  const titleBorder = design?.titleRule === false ? undefined : { bottom: TITLE_RULE };
+  const marginsPt = spec.page.marginsPt;
+  const margins = {
+    top: marginsPt?.top === undefined ? MARGIN : twips(marginsPt.top),
+    bottom: marginsPt?.bottom === undefined ? MARGIN : twips(marginsPt.bottom),
+    left: marginsPt?.left === undefined ? MARGIN : twips(marginsPt.left),
+    right: marginsPt?.right === undefined ? MARGIN : twips(marginsPt.right),
+  };
+  const headingSpacing = (before: number, after: number) => ({
+    before: design?.headingBeforePt === undefined ? before : twips(design.headingBeforePt),
+    after: design?.headingAfterPt === undefined ? after : twips(design.headingAfterPt),
+  });
   // Without a title on the page, a first heading that repeats it is the only place it shows: keep it.
   const blocks = titleStyle === "none" ? spec.blocks : withoutTitleHeading(spec);
   const offset = spec.blocks.length - blocks.length;
@@ -106,9 +126,9 @@ export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentO
   const sections = splitSections(spec, blocks);
   const build = () =>
     sections.map((section) => {
-      const textTwips = (section.landscape ? size.height : size.width) - 2 * MARGIN;
-      const textHeightTwips = (section.landscape ? size.width : size.height) - 2 * MARGIN;
-      const ctx: BlockCtx = { review, numberFormat, textTwips, textHeightTwips, lang, images, lists: listInstances };
+      const textTwips = (section.landscape ? size.height : size.width) - margins.left - margins.right;
+      const textHeightTwips = (section.landscape ? size.width : size.height) - margins.top - margins.bottom;
+      const ctx: BlockCtx = { review, numberFormat, textTwips, textHeightTwips, bodyAfter, lang, images, lists: listInstances };
       const children: (Paragraph | Table | TableOfContents)[] = [];
       if (section.first && titleStyle === "cover") {
         // Title page: the block a third of the way down, then the body starts on page 2.
@@ -119,14 +139,14 @@ export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentO
             heading: HeadingLevel.TITLE,
             spacing: { before: Math.round(textHeightTwips * 0.3), after: SP.titleAfter * 2 },
             children: [...textRuns(review, spec.title), ...(spec.subtitle ? [] : pageBreak)],
-            border: { bottom: TITLE_RULE },
+            border: titleBorder,
           }),
         );
-        if (spec.subtitle) children.push(new Paragraph({ children: [...textRuns(review, spec.subtitle, { color: MUTED, size: pt(T.body + 2) }), ...pageBreak], spacing: { before: SP.titleAfter } }));
+        if (spec.subtitle) children.push(new Paragraph({ alignment: titleAlignment, children: [...textRuns(review, spec.subtitle, { color: MUTED, size: pt(bodySize + 2) }), ...pageBreak], spacing: { before: SP.titleAfter } }));
       } else if (section.first && titleStyle === "block") {
         // Title block: the title, its metadata line (subtitle) under it, then an accent rule that closes the block.
-        children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: textRuns(review, spec.title), border: spec.subtitle ? undefined : { bottom: TITLE_RULE } }));
-        if (spec.subtitle) children.push(new Paragraph({ children: textRuns(review, spec.subtitle, { color: MUTED, size: pt(T.body + 0.5) }), spacing: { after: SP.titleAfter * 2 }, border: { bottom: TITLE_RULE } }));
+        children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: textRuns(review, spec.title), border: spec.subtitle ? undefined : titleBorder }));
+        if (spec.subtitle) children.push(new Paragraph({ alignment: titleAlignment, children: textRuns(review, spec.subtitle, { color: MUTED, size: pt(bodySize + 0.5) }), spacing: { after: SP.titleAfter * 2 }, border: titleBorder }));
       }
       section.blocks.forEach(({ block, index }, k) => children.push(...blockContent(block, section.blocks[k + 1]?.block, index, ctx)));
       return { section, children, textTwips };
@@ -155,14 +175,14 @@ export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentO
     styles: {
       default: {
         document: {
-          run: { font, size: pt(T.body), color: INK, language: { value: lang, eastAsia: lang } },
+          run: { font, size: pt(bodySize), color: INK, language: { value: lang, eastAsia: lang } },
           // The spacing scale (6 pt after, 1.1 lines): airy enough to read, compact enough that a short policy fits its page. Widow/orphan control on.
-          paragraph: { spacing: { after: SPACING.after, line: SPACING.line } },
+          paragraph: { spacing: { after: bodyAfter, line: bodyLine } },
         },
-        title: { run: { font, size: pt(T.title), bold: true, color: ACCENT }, paragraph: { spacing: { after: SP.titleAfter } } },
-        heading1: { run: { font, size: pt(T.h1), bold: true, color: ACCENT }, paragraph: { spacing: { before: SP.headingBefore, after: SP.headingAfter }, keepNext: true, keepLines: true } },
-        heading2: { run: { font, size: pt(T.h2), bold: true, color: ACCENT }, paragraph: { spacing: { before: SP.headingBefore - 60, after: SP.headingAfter - 20 }, keepNext: true, keepLines: true } },
-        heading3: { run: { font, size: pt(T.h3), bold: true, color: INK }, paragraph: { spacing: { before: SP.headingBefore - 80, after: SP.headingAfter - 40 }, keepNext: true, keepLines: true } },
+        title: { run: { font, size: pt(design?.titleSizePt ?? T.title), bold: true, color: ACCENT }, paragraph: { alignment: titleAlignment, spacing: { after: SP.titleAfter } } },
+        heading1: { run: { font, size: pt(design?.heading1SizePt ?? T.h1), bold: true, color: ACCENT }, paragraph: { spacing: headingSpacing(SP.headingBefore, SP.headingAfter), keepNext: true, keepLines: true } },
+        heading2: { run: { font, size: pt(design?.heading2SizePt ?? T.h2), bold: true, color: ACCENT }, paragraph: { spacing: headingSpacing(SP.headingBefore - 60, SP.headingAfter - 20), keepNext: true, keepLines: true } },
+        heading3: { run: { font, size: pt(design?.heading3SizePt ?? T.h3), bold: true, color: INK }, paragraph: { spacing: headingSpacing(SP.headingBefore - 80, SP.headingAfter - 40), keepNext: true, keepLines: true } },
       },
       paragraphStyles: extraStyles(font),
     },
@@ -182,7 +202,7 @@ export async function compileDocument(spec: DocumentSpec, opts: CompileDocumentO
           titlePage: first ? true : undefined,
           page: {
             size: { width: size.width, height: size.height, orientation: section.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-            margin: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN, header: 708, footer: 708 },
+            margin: { ...margins, header: Math.min(708, Math.floor(margins.top / 2)), footer: Math.min(708, Math.floor(margins.bottom / 2)) },
           },
         },
         // A header or footer holds at least one paragraph, as Word requires.
@@ -393,6 +413,7 @@ interface BlockCtx {
   numberFormat: Intl.NumberFormat;
   textTwips: number;
   textHeightTwips: number;
+  bodyAfter: number;
   lang: string;
   images: ReadonlyMap<number, DocImage>;
   /** List numbering instances: one per bullet or number list, one per run of clauses. */
@@ -450,7 +471,7 @@ function blockContent(block: DocumentBlock, next: DocumentBlock | undefined, ind
         return new Paragraph({
           children: review.anchor(own?.comment, inlineRuns(review, text, c, heading ? { bold: true } : {})),
           numbering: { reference, level, instance },
-          spacing: { after: block.style === "clauses" ? SPACING.after : SPACING.listAfter, ...(heading && k > 0 ? { before: SPACING.after * 2 } : {}) },
+          spacing: { after: block.style === "clauses" ? ctx.bodyAfter : SPACING.listAfter, ...(heading && k > 0 ? { before: ctx.bodyAfter * 2 } : {}) },
           keepLines: true,
           keepNext: keep[k] || heading ? true : undefined,
           run: paragraphMark(review, c),
@@ -547,7 +568,7 @@ function captionParagraph(text: string, ctx: BlockCtx): Paragraph {
 
 /** Terms in bold in a column as wide as the longest one (at most a third of the text), meanings beside them. */
 function definitionsContent(block: Extract<DocumentBlock, { kind: "definitions" }>, ctx: BlockCtx): Paragraph[] {
-  const widest = Math.max(...block.items.map((d) => textWidth(d.term, BODY_PT) * BOLD_WIDTH));
+  const widest = Math.max(...block.items.map((d) => textWidth(d.term, T.table) * BOLD_WIDTH));
   const column = Math.min(Math.round(ctx.textTwips / 3), Math.round(widest * 1440) + 288);
   return block.items.map(
     (d, k) =>
@@ -562,8 +583,7 @@ function definitionsContent(block: Extract<DocumentBlock, { kind: "definitions" 
   );
 }
 
-/** Table text size in points (column widths are measured at it). */
-const BODY_PT = T.table;
+const DATA_CELL_X = twips(7);
 /** A table of up to this many rows (header included) is kept on one page when it fits there. */
 const KEEP_TABLE_ROWS = 12;
 
@@ -574,11 +594,11 @@ const KEEP_TABLE_ROWS = 12;
  * glyph at the body size). Equal widths wrapped the long Action column of the
  * minutes while the Due column had room to spare.
  */
-export function documentTableWidths(columns: readonly string[], rows: readonly string[][], textTwips: number): number[] {
-  const { colW } = tableColumns(columns, rows, textTwips / 1440, BODY_PT);
-  const twips = colW.map((w) => Math.floor(w * 1440));
-  twips[twips.length - 1]! += textTwips - twips.reduce((a, b) => a + b, 0);
-  return twips;
+export function documentTableWidths(columns: readonly string[], rows: readonly string[][], textTwips: number, fontPt: number = T.body, cellX = DATA_CELL_X): number[] {
+  const { colW } = tableColumns(columns, rows, textTwips / 1440, fontPt, (2 * cellX + twips(2)) / 1440);
+  const widths = colW.map((w) => Math.floor(w * 1440));
+  widths[widths.length - 1]! += textTwips - widths.reduce((a, b) => a + b, 0);
+  return widths;
 }
 
 /** Column widths given in percent (any sum), in twips that add up to the text width. */
@@ -595,13 +615,13 @@ export function percentWidths(percent: readonly number[], textTwips: number): nu
  * leaving its last row there alone; a longer table may break, but its header
  * stays with the first row and its second-last row with the last one.
  */
-export function keepWithNextRows(rowCount: number): boolean[] {
-  if (rowCount <= KEEP_TABLE_ROWS) return Array.from({ length: rowCount }, (_, i) => i < rowCount - 1);
+export function keepWithNextRows(rowCount: number, compact = rowCount <= KEEP_TABLE_ROWS): boolean[] {
+  if (compact) return Array.from({ length: rowCount }, (_, i) => i < rowCount - 1);
   return Array.from({ length: rowCount }, (_, i) => i === 0 || i === rowCount - 2);
 }
 
 function tableContent(given: Extract<DocumentBlock, { kind: "table" }>, ctx: BlockCtx): (Paragraph | Table)[] {
-  const { numberFormat, textTwips, review, lang } = ctx;
+  const { numberFormat, textTwips, textHeightTwips, review, lang } = ctx;
   const block = withTotals(given, lang);
   const n = block.columns.length;
   const numeric = block.columns.map((_, c) => block.rows.some((r) => typeof r[c] === "number"));
@@ -613,27 +633,45 @@ function tableContent(given: Extract<DocumentBlock, { kind: "table" }>, ctx: Blo
     v === null ? "" : typeof v === "number" ? (money[c] ? formatMoney(v, money[c]!, lang, decimals[c]) : numberFormat.format(v)) : v;
   const text = block.rows.map((row) => Array.from({ length: n }, (_, c) => format(row[c] ?? null, c)));
   const plain = block.header === false;
-  const widths = block.widths?.length === n ? percentWidths(block.widths, textTwips) : documentTableWidths(block.columns, text, textTwips);
-  const totalRow = block.highlightLastRow ? text.length - 1 : -1;
-  const cell = (value: string, c: number, header: boolean, total = false, rowChange?: Change) =>
+  const fontPt = plain ? T.table : T.body;
+  const cellX = plain ? SP.cellX : DATA_CELL_X;
+  const cellY = plain ? SP.cellY : twips(2.5);
+  const totalRow = block.highlightLastRow ? text.length : -1;
+  const widthRows = text.map((row, r) =>
+    r === totalRow - 1 ? row.map((value, c) => numeric[c] ? value : value.replace(/\s+/g, "\n")) : row,
+  );
+  const widths = block.widths?.length === n ? percentWidths(block.widths, textTwips) : documentTableWidths(block.columns, widthRows, textTwips, fontPt, cellX);
+  const horizontalPadding = widths.map((width) => Math.min(cellX, Math.floor(width / 4)));
+  const cell = (value: string, c: number, header: boolean, total: boolean, wholeRow: boolean, rowChange?: Change) =>
     new TableCell({
       children: [
         new Paragraph({
           alignment: align(c),
           spacing: { after: 0, line: 240 },
           run: paragraphMark(review, rowChange),
-          children: textRuns(review, value, header ? { bold: true, color: PALETTE.onAccent, size: pt(T.table) } : { bold: total || undefined, size: pt(T.table) }, rowChange),
+          children: textRuns(review, value, { bold: header || total || undefined, color: header ? PALETTE.onAccent : undefined, size: pt(fontPt) }, rowChange),
         }),
       ],
       // Header row: white bold on the accent, so the table reads as a table at a glance; a totals row is bold on the surface tint over a dark rule.
       shading: header ? { type: ShadingType.CLEAR, color: "auto", fill: ACCENT } : total ? { type: ShadingType.CLEAR, color: "auto", fill: PALETTE.surface } : undefined,
       borders: total ? { top: { style: BorderStyle.SINGLE, size: 12, color: ACCENT } } : undefined,
-      margins: { top: SP.cellY, bottom: SP.cellY, left: SP.cellX, right: SP.cellX },
+      margins: { top: cellY, bottom: cellY, left: horizontalPadding[c]!, right: horizontalPadding[c]! },
+      verticalAlign: plain || !wholeRow ? undefined : VerticalAlignTable.CENTER,
       width: { size: widths[c]!, type: WidthType.DXA },
     });
-  const keep = keepWithNextRows(text.length + 1);
+  const rows = [block.columns, ...text];
+  const lineHeight = twips(fontPt * LINE_EM);
+  const heights = rows.map((row, r) => {
+    const bold = (!plain && r === 0) || r === totalRow;
+    const lines = Math.max(...row.map((value, c) => wrappedLines(value, (widths[c]! - 2 * horizontalPadding[c]!) / 1440, fontPt, bold || value.includes("[["))));
+    return lines * lineHeight + 2 * cellY;
+  });
+  const headerHeight = plain ? 0 : heights[0]!;
+  const captionHeight = block.caption ? twips(T.small * LINE_EM) * wrappedLines(block.caption, textTwips / 1440, T.small) + 80 : 0;
+  const compact = rows.length <= KEEP_TABLE_ROWS && heights.reduce((sum, height) => sum + height, captionHeight) <= textHeightTwips / 2;
+  const keep = keepWithNextRows(rows.length, compact);
   // A caption stays with the last row.
-  if (block.caption) keep[keep.length - 1] = true;
+  if (block.caption) keep[rows.length - 1] = true;
 
   const table = new Table({
     width: { size: textTwips, type: WidthType.DXA },
@@ -644,23 +682,27 @@ function tableContent(given: Extract<DocumentBlock, { kind: "table" }>, ctx: Blo
     borders: plain
       ? { top: NO_LINE, bottom: NO_LINE, left: NO_LINE, right: NO_LINE, insideHorizontal: NO_LINE, insideVertical: NO_LINE }
       : { top: line, bottom: line, left: NO_LINE, right: NO_LINE, insideHorizontal: line, insideVertical: NO_LINE },
-    rows: [
-      plain
-        ? new TableRow({ cantSplit: true, keepNext: keep[0], children: block.columns.map((h, c) => cell(h, c, false)) })
-        : new TableRow({ tableHeader: true, cantSplit: true, keepNext: keep[0], children: block.columns.map((h, c) => cell(h, c, true)) }),
-      ...text.map((row, r) => {
-        const rowChange = change(block.rowChanges?.[r] ?? undefined);
-        const mark = paragraphMark(review, rowChange);
-        return new TableRow({ cantSplit: true, keepNext: keep[r + 1], ...mark, children: row.map((v, c) => cell(v, c, false, r === totalRow, rowChange)) });
-      }),
-    ],
+    rows: rows.map((row, r) => {
+      const header = r === 0 && !plain;
+      const rowChange = r === 0 ? undefined : change(block.rowChanges?.[r - 1] ?? undefined);
+      const height = heights[r]! + (header ? 0 : headerHeight);
+      const nextHeight = heights[r + 1] ?? captionHeight;
+      const cantSplit = header || height + lineHeight <= textHeightTwips;
+      return new TableRow({
+        tableHeader: header || undefined,
+        cantSplit,
+        keepNext: keep[r] && height + nextHeight + lineHeight <= textHeightTwips,
+        ...paragraphMark(review, rowChange),
+        children: row.map((value, c) => cell(value, c, header, r === totalRow, cantSplit, rowChange)),
+      });
+    }),
   });
   const out: (Paragraph | Table)[] = [table];
   if (block.caption) {
     out.push(new Paragraph({ children: textRuns(review, block.caption, { size: pt(T.small), color: MUTED, italics: true }), spacing: { before: 80 } }));
   } else {
     // A paragraph after a table keeps the next table or heading from fusing with it.
-    out.push(new Paragraph({ children: [], spacing: { after: 0 } }));
+    out.push(new Paragraph({ children: [], spacing: { before: 0, after: 0, line: twips(2), lineRule: LineRuleType.EXACT } }));
   }
   return out;
 }

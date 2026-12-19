@@ -1,0 +1,303 @@
+{
+  "source": "scripts/samples.mjs",
+  "expensePolicy": {
+    "brief": "Create an editable internal expense policy in Word on US Letter paper. Keep the supplied policy text, spending limits, receipt rules, approval process and exclusions. Use real headings, a native table, and correctly nested numbered steps. Keep the internal version label and make the policy easy to scan.",
+    "content": {
+      "lang": "en-US",
+      "title": "Expense policy",
+      "subtitle": "How to spend, approve and claim company money",
+      "page": {
+        "size": "Letter",
+        "orientation": "portrait"
+      },
+      "header": "Expense policy",
+      "footer": "Internal · Version 1.0",
+      "blocks": [
+        {
+          "kind": "heading",
+          "level": 1,
+          "text": "Purpose"
+        },
+        {
+          "kind": "paragraph",
+          "text": [
+            "This policy explains which costs the company pays and how to claim them. It applies to ",
+            {
+              "text": "every employee and contractor",
+              "bold": true
+            },
+            " who spends money for the company."
+          ]
+        },
+        {
+          "kind": "heading",
+          "level": 1,
+          "text": "Spending limits"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Spend within these limits without asking first. Above a limit, ask your manager in writing before you buy."
+        },
+        {
+          "kind": "table",
+          "columns": [
+            "Category",
+            "Limit without approval",
+            "Receipt needed"
+          ],
+          "rows": [
+            [
+              "Travel by train or bus",
+              "$250 per trip",
+              "Yes"
+            ],
+            [
+              "Hotel",
+              "$180 per night",
+              "Yes"
+            ],
+            [
+              "Meals while travelling",
+              "$60 per day",
+              "Yes"
+            ],
+            [
+              "Software and subscriptions",
+              "$50 per month",
+              "Yes"
+            ],
+            [
+              "Office supplies",
+              "$100 per order",
+              "Above $25"
+            ]
+          ]
+        },
+        {
+          "kind": "heading",
+          "level": 1,
+          "text": "How to claim"
+        },
+        {
+          "kind": "list",
+          "style": "number",
+          "items": [
+            "Keep the receipt, on paper or as a photo",
+            "Fill in the expense form within 30 days of the purchase",
+            {
+              "text": "Add the project or customer the cost belongs to",
+              "level": 1
+            },
+            {
+              "text": "Attach every receipt",
+              "level": 1
+            },
+            "Send the form to your manager for approval",
+            "Finance pays approved claims with the next monthly salary"
+          ]
+        },
+        {
+          "kind": "heading",
+          "level": 1,
+          "text": "What the company does not pay"
+        },
+        {
+          "kind": "list",
+          "style": "bullet",
+          "items": [
+            "Fines and parking tickets",
+            "Personal travel added to a business trip",
+            "Alcohol, unless a client meal was approved first"
+          ]
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "text": "Questions"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Ask the finance team. They review this policy every year in January."
+        }
+      ]
+    }
+  },
+  "cashPlan": {
+    "brief": "Create an editable Excel cash flow plan for January through June 2027. Show the inputs, the six monthly columns, period totals for flows, and a native chart linked to monthly closing cash. Calculate sales, materials, fixed costs, net cash flow and closing cash using live formulas. Show USD rounded to whole dollars and carry full precision in the calculations. Do not sum monthly closing cash balances.",
+    "content": {
+      "title": "Cash flow plan, January to June 2027",
+      "sheet": "Cash flow",
+      "locale": "en-US",
+      "currency": "USD",
+      "months": [
+        "Jan 2027",
+        "Feb 2027",
+        "Mar 2027",
+        "Apr 2027",
+        "May 2027",
+        "Jun 2027"
+      ],
+      "inputs": {
+        "openingCash": {
+          "label": "Opening cash",
+          "value": 40000,
+          "note": "Bank balance on 31 December 2026"
+        },
+        "monthlyGrowth": {
+          "label": "Monthly growth in sales",
+          "value": 0.04
+        },
+        "fixedCosts": {
+          "label": "Rent and salaries per month",
+          "value": 21000
+        },
+        "materialsRate": {
+          "label": "Materials as a share of sales",
+          "value": 0.38
+        },
+        "januarySales": {
+          "label": "Sales",
+          "value": 52000
+        }
+      },
+      "rows": {
+        "materials": "Materials",
+        "fixedCosts": "Rent and salaries",
+        "netCashFlow": "Net cash flow",
+        "closingCash": "Closing cash"
+      },
+      "chartTitle": "Closing cash by month"
+    }
+  },
+  "harborBikes": {
+    "brief": "Create an editable five-slide PowerPoint for Harbor Bikes covering the Q3 update, quarter KPIs, monthly bike and service revenue, next steps with owners and dates, and a closing invitation. Use the supplied slide sequence and keep the chart native and editable. Use USD thousands for the chart. The customer rating is a supplied absolute figure. Omit unsupported prior-period KPIs and gross margin.",
+    "content": {
+      "lang": "en-US",
+      "title": "Q3 update",
+      "company": "Harbor Bikes",
+      "footer": "Harbor Bikes · Q3 update",
+      "slides": [
+        {
+          "kind": "title",
+          "title": "Q3 update",
+          "subtitle": "Sales, service and the plan to spring"
+        },
+        {
+          "kind": "kpis",
+          "title": "Q3 revenue and customer rating",
+          "items": [
+            {
+              "value": "$242k",
+              "label": "Revenue in Q3"
+            },
+            {
+              "value": "45.87%",
+              "label": "Share of revenue from service"
+            },
+            {
+              "value": "4.8",
+              "label": "Average customer rating out of 5"
+            }
+          ]
+        },
+        {
+          "kind": "chart",
+          "title": "Service revenue passed bike sales in September",
+          "takeaway": "Service revenue grew every month of the quarter.",
+          "chart": {
+            "type": "column",
+            "categories": [
+              "July",
+              "August",
+              "September"
+            ],
+            "series": [
+              {
+                "name": "Bike sales",
+                "values": [
+                  48,
+                  44,
+                  39
+                ]
+              },
+              {
+                "name": "Service",
+                "values": [
+                  31,
+                  38,
+                  42
+                ]
+              }
+            ],
+            "unit": "USD thousands",
+            "showValues": true
+          },
+          "stats": [
+            {
+              "value": "+35%",
+              "caption": "Service, Sep vs Jul"
+            },
+            {
+              "value": "-19%",
+              "caption": "Bike sales, Sep vs Jul"
+            }
+          ]
+        },
+        {
+          "kind": "cards",
+          "title": "Next steps",
+          "layout": "list",
+          "cards": [
+            {
+              "title": "Hire a second mechanic",
+              "body": "Brings repair waiting time back under three days.",
+              "fields": [
+                {
+                  "label": "Owner",
+                  "value": "Maya (store lead)"
+                },
+                {
+                  "label": "Due",
+                  "value": "1 Nov 2026"
+                }
+              ]
+            },
+            {
+              "title": "Move the service desk to the front of the store",
+              "body": "Customers find it without asking; frees the back room for stock.",
+              "fields": [
+                {
+                  "label": "Owner",
+                  "value": "Leo (operations)"
+                },
+                {
+                  "label": "Due",
+                  "value": "15 Dec 2026"
+                }
+              ]
+            },
+            {
+              "title": "Agree the spring order with two suppliers",
+              "body": "Order 20% fewer bikes and more parts than last spring.",
+              "fields": [
+                {
+                  "label": "Owner",
+                  "value": "Sam (owner)"
+                },
+                {
+                  "label": "Due",
+                  "value": "31 Jan 2027"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "closing",
+          "title": "Questions and ideas",
+          "subtitle": "Send ideas for the spring plan to Sam by 30 November."
+        }
+      ]
+    }
+  }
+}

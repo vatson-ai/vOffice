@@ -2,7 +2,7 @@ import { buildDeck } from "@vatsonai/office-compile";
 import { readText } from "@vatsonai/office-read";
 import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DECK_SPEC } from "@vatsonai/office-spec";
-import { comparePackages, editDeck, outlineDeck, type EditResult, type EditSuccess } from "../src/index";
+import { comparePackages, deckTextBoxCandidates, editDeck, outlineDeck, type EditResult, type EditSuccess } from "../src/index";
 import { OfficePackage } from "../src/package";
 import { Deck } from "../src/pptx/deck";
 import { handDeck } from "./fixtures";
@@ -41,6 +41,29 @@ describe("editDeck on a PowerPoint-shaped deck", () => {
     const cmp = comparePackages(src, r.bytes);
     expect(cmp.changed).toEqual(["ppt/slides/slide1.xml"]);
     expect(cmp.recompressed).toEqual([]);
+  });
+
+  it("fits one partially clipped text box by ID and preserves the rest of the package", async () => {
+    const pkg = new OfficePackage(src);
+    const slide = "ppt/slides/slide2.xml";
+    const xml = pkg.need(slide);
+    const box = (id: number, x: number, rotation = "") =>
+      `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm${rotation}><a:off x="${x}" y="5000000"/><a:ext cx="3000000" cy="500000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>Keep this caption</a:t></a:r></a:p></p:txBody></p:sp>`;
+    pkg.write(slide, xml.replace("</p:spTree>", `${box(90, -500000)}${box(91, -500000, ' rot="60000"')}${box(92, -3000000)}${box(93, 500000)}</p:spTree>`));
+    const seeded = pkg.save().bytes;
+    expect(deckTextBoxCandidates(seeded, [1])).toEqual({ candidates: [], omitted: 0 });
+    expect(deckTextBoxCandidates(seeded, [2])).toEqual({ candidates: [{ slide: 2, shapeId: 90, text: '"Keep this caption"' }], omitted: 0 });
+    const plan = { ops: [{ op: "fit_text_box", slide: 2, shapeId: 90 }] };
+    const dryRun = await editDeck(seeded, plan, { dryRun: true });
+    expect(dryRun).toMatchObject({ ok: true, dryRun: true });
+    expect(dryRun).not.toHaveProperty("bytes");
+    const result = ok(await editDeck(seeded, plan));
+    expect(comparePackages(seeded, result.bytes)).toMatchObject({ changed: [slide], recompressed: [], added: [], removed: [] });
+    expect(part(result.bytes, slide)).toBe(part(seeded, slide).replace('x="-500000"', 'x="228600"'));
+    expect(await text(result.bytes)).toEqual(await text(seeded));
+    for (const shapeId of [90, 91, 92, 93, 94]) {
+      expect(await editDeck(result.bytes, { ops: [{ op: "fit_text_box", slide: 2, shapeId }] })).toMatchObject({ ok: false, op: 1 });
+    }
   });
 
   it("sets the text of a placeholder keeping paragraph levels and run formatting", async () => {

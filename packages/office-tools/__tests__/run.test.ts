@@ -28,6 +28,7 @@ import {
   runWriteCsv,
   TOOL_NAMES,
   toolDescription,
+  type PreviewToolOutput,
   type ToolHost,
 } from "../src";
 
@@ -111,6 +112,10 @@ describe("core tools", () => {
     expect(formulas.ok).toBe(true);
     const small = await runPreviewFile({ path: "out/memo.docx", images: true }, host, { imageWidth: 400, maxImages: 1 });
     expect(small.ok && small.images.map((i) => i.width)).toEqual([400]);
+    const noImages = await runPreviewFile({ path: "out/memo.docx", images: true }, host, { maxImageBytes: 1 });
+    expect(noImages).toMatchObject({ ok: true, images: [], imageCoverage: { unit: "page", basis: "approximate", omitted: expect.any(Number) } });
+    expect(previewResultText(noImages)).toContain("Visual coverage in this call: 0 of ");
+    expect(previewResultText(noImages)).not.toContain("To review more");
     const style = await runExtractStyle({ path: "out/memo.docx" }, host);
     expect(extractStyleResultText(style)).toContain('pass template: "out/memo.docx" to create_document');
     const pdf = await runExportPdf({ path: "out/memo.docx" }, host);
@@ -119,6 +124,25 @@ describe("core tools", () => {
     const edit = await runEditDocument({ path: "out/memo.docx", plan: { ops: [{ op: "replace_text", find: firstHeading(), replace: "Changed" }] }, filename: "memo-2" }, host);
     expect(edit.ok, editResultText(edit)).toBe(true);
     expect(edit.ok && edit.path).toBe("out/memo-2.docx");
+  });
+
+  it.each(["docx", "pptx"] as const)("bounds the %s review summary and counts omitted findings", (kind) => {
+    const source = "Unbroken text ".repeat(1000);
+    const output: PreviewToolOutput = {
+      ok: true, path: `review.${kind}`, level: 2, kind, count: 61, origin: "made", images: [], timings: {},
+      outline: Array.from({ length: 61 }, () => source),
+      findings: [
+        { id: "render", severity: "error", location: "page 1", message: source, fix: source, level: 2 },
+        ...Array.from({ length: 40 }, () => ({ id: "estimate", severity: "warning", location: "page 2", message: source, fix: source, level: 1 }) as const),
+      ],
+    };
+    const summary = previewResultText(output);
+    expect(summary).toContain("Review found 1 error, 40 warnings, and 0 notes. Showing 40 of 41 findings.");
+    expect(summary).toContain("[render] (render measurement)");
+    expect(summary).toContain("[estimate] (file estimate)");
+    expect(summary).toContain("- ... and 1 more");
+    expect(summary).not.toContain(source);
+    expect(output.findings).toHaveLength(41);
   });
 
   it("refuses an edit in place on a host that cannot overwrite files", async () => {

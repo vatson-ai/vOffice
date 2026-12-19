@@ -6,6 +6,7 @@ import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../resu
 import { applySplices, descendants, escapeText, kid, kids, parseXml, startTag, withAttr, type Splice, type XmlNode } from "../xml";
 import { updateChart } from "./chart";
 import { Deck, findShape, type SlideInfo } from "./deck";
+import { fitTextBox } from "./position";
 import { addSlide, createNotes, deleteSlide, moveSlide } from "./slides";
 
 // Deck edits: text in placeholders and shapes (formatting kept), slides added
@@ -97,6 +98,8 @@ export async function editDeck(bytes: Uint8Array, plan: DeckEditPlanInput | unkn
           pkg.write(slide.part, applySplices(xml, [setShapeText(xml, fresh.txBody!, paras)]));
           return `slide ${slide.number}, ${shape.name || shape.ph}: ${q(shape.text || "(empty)")} -> ${q(paras.map((p) => p.text).join(" / "))}`;
         }
+        case "fit_text_box":
+          return fitTextBox(deck, deck.slide(op.slide), op.shapeId);
         case "add_slide": {
           const r = await addSlide(deck, op.slide, op.position, op.layout);
           if (op.slide.notes && !r.notes) warnings.push(`Slide ${r.number}: the deck has no notes master, so the notes were not added`);

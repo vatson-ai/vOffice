@@ -125,7 +125,10 @@ path. It returns an outline of each slide, sheet or page, and findings.
 - Fix every ERROR and WARN: correct the spec, call the create tool again with
   the same file name, then preview again. At most three rounds.
 - INFO lines (placeholders, values Excel computes on open) need no fix.
-- Ask for \`images: true\` only when you can read images.
+- Ask for \`images: true\` only when you can read images. For Word and
+  PowerPoint, track which pages or slides you've visually reviewed on the
+  current copy. Request omitted ranges with \`pages\` until the review covers
+  the file, or tell the person which pages or slides you couldn't inspect.
 - Then deliver, or tell the person which finding stays and why.
 
 ## Dates

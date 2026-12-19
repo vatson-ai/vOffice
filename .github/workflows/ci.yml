@@ -104,7 +104,7 @@ jobs:
     # The office file scorecard (scripts/scorecard) in a plain Ubuntu
     # container with LibreOffice, Poppler and metric-compatible fonts (Carlito
     # for Calibri, the default font; Liberation for Arial). It must
-    # pass on the briefs and fail on the seeded defects.
+    # pass on the briefs and detect the expected automated seed findings.
     runs-on: ubuntu-latest
     container:
       image: ubuntu:24.04
@@ -129,18 +129,21 @@ jobs:
       - run: pnpm -r --filter "./packages/office-*" run build
       - run: pnpm --filter office-scorecard typecheck
       - name: Scorecard
-        run: node scripts/scorecard/run.ts --out scorecard.md
-      - name: A seeded defect turns the scorecard red
+        run: |
+          mkdir -p scorecard-artifacts
+          node scripts/scorecard/run.ts --out scorecard-artifacts/briefs.md --pngs scorecard-artifacts/briefs --files scorecard-artifacts/briefs
+      - name: Check expected seeded findings
         run: |
           set +e
-          node scripts/scorecard/run.ts --seeded
+          mkdir -p scorecard-artifacts
+          node scripts/scorecard/run.ts --seeded --out scorecard-artifacts/seeded.md --pngs scorecard-artifacts/seeded --files scorecard-artifacts/seeded
           code=$?
           if [ "$code" -ne 1 ]; then echo "expected exit code 1 on the seeded defects, got $code" >&2; exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: scorecard
-          path: scorecard.md
+          path: scorecard-artifacts/
           if-no-files-found: ignore
 
   docs:

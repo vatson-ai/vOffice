@@ -31,6 +31,22 @@ describe("DocumentSpec", () => {
     expect(parseDocumentSpec(doc([{ kind: "list", items: [{ text: "x", level: 2 }] }])).ok).toBe(false);
   });
 
+  it("accepts partial design and page overrides and rejects out-of-range values", () => {
+    const input = doc([{ kind: "paragraph", text: "Body" }], {
+      page: { marginsPt: { bottom: 60 } },
+      design: { bodySizePt: 11.5, headingAfterPt: 0, titleRule: false },
+    });
+    const result = parseDocumentSpec(input);
+    expect(result.ok && result.spec).toMatchObject({
+      page: { size: "Letter", orientation: "portrait", marginsPt: { bottom: 60 } },
+      design: input.design,
+    });
+    expect(parseDocumentSpec({ ...input, page: { marginsPt: { bottom: 20 } } }).ok).toBe(false);
+    expect(parseDocumentSpec({ ...input, design: { titleSizePt: 80 } }).ok).toBe(false);
+    expect(parseDocumentSpec({ ...input, design: { headingBeforePt: -1 } }).ok).toBe(false);
+    expect(parseDocumentSpec({ ...input, design: { lineHeight: 0.9 } }).ok).toBe(false);
+  });
+
   it("rejects ragged tables as a P2 error", () => {
     const r = parseDocumentSpec(doc([{ kind: "table", columns: ["A", "B"], rows: [["1"]] }]));
     expect(r.ok).toBe(false);

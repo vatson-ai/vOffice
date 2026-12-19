@@ -1,17 +1,9 @@
 // Office file scorecard: every brief's hand-written spec goes through the
 // pipeline the eve tools use (parse, compile, recalculate, render with
-// LibreOffice, scan the PDF with Poppler) and is scored on what a reader of
-// the file would notice. No model is called.
-//
-//   node scripts/scorecard/run.ts [--out table.md] [--pngs dir] [--only id,id] [--seeded]
-//
-// --seeded scores briefs with planted defects instead (seeded.ts); every one
-// of them must fail, so that run must exit 1.
-// Exit code 1 when any brief fails a gate, 2 when LibreOffice or Poppler is
-// missing (the layout scans need them).
+// LibreOffice, scan the PDF with Poppler). No model is called.
 
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 import {
   buildDocument,
@@ -23,21 +15,28 @@ import {
 } from "@vatsonai/office-compile";
 import {
   bodyGaps,
-  deckLayoutScan,
+  DECK_BODY_BAND_IN,
+  deckTextBoxes,
   detachedPieLegends,
   findOfficeTools,
   flatLineCharts,
+  nearEmptyPages,
   OFF_CENTRE_MAX_IN,
   pdfWords,
+  hostRunner,
+  previewFile,
   renderToPngs,
-  workbookLayoutScan,
+  scanDeckLayout,
+  scanWorkbookLayout,
+  workbookTextCells,
   type OfficeTools,
+  type PdfPage,
 } from "@vatsonai/office-render";
 import { parseDeckSpec, parseDocumentSpec, parseWorkbookSpec, proseStats, type ProseStats, type StyleText } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 
 import { BRIEFS, type Brief } from "./briefs.ts";
-import { SEEDED } from "./seeded.ts";
+import { SEEDED, type SeededBrief } from "./seeded.ts";
 import { documentTexts, wordStructure, type WordStructure } from "./word.ts";
 
 export interface BriefScore {
@@ -49,6 +48,10 @@ export interface BriefScore {
   formulaErrors: number | null;
   charts: number;
   expectCharts: number;
+  chartCacheIssues: number | null;
+  chartBindingIssues: number | null;
+  printColumnSplits: number | null;
+  printChartSplits: number | null;
   /** Compiler findings that say a text does not fit its box. */
   overflow: number;
   /** Decks and documents: words (5+ letters) never drawn whole, so broken across lines or cut. */
@@ -68,14 +71,17 @@ export interface BriefScore {
   word: WordStructure | null;
   prose: ProseStats | null;
   pages: number;
+  scannedPages: number | null;
+  officeFile: string | null;
+  previews: string[];
+  sparsePages: number[];
   gate: "pass" | "fail";
   why: string[];
 }
 
 const CHART_PART = /^(xl\/charts|ppt\/charts|ppt\/slides\/charts)\/chart\d+\.xml$/;
 const LANG_TAG = /(?<![:\w])lang="([^"]*)"|<c:lang\s+val="([^"]*)"|<w:lang\b[^>]*\bw:val="([^"]*)"/g;
-/** The slide body band the deck compiler centres stat and timeline groups in (inches; same for 16:9 and 4:3). */
-const BODY_BAND_IN = { top: 1.55, bottom: 6.75 };
+const REVIEW_DPI = 150;
 const CENTRED_KINDS = new Set(["stat", "timeline"]);
 const TITLE_PATH = /^(title|sheets\[\d+\]\.name)$|\.title$|\.heading$/;
 const ITEM_PATH = /\.(bullets|items)\[\d+\]$/;
@@ -99,9 +105,9 @@ async function foreignLangTags(zip: JSZip, expected: string): Promise<string[]> 
 }
 
 /** Words of 5+ letters in `texts` that never appear whole among the rendered words. */
-async function brokenDocumentWords(texts: readonly [string, string][], pdf: Uint8Array, tools: OfficeTools): Promise<string[]> {
+function brokenDocumentWords(texts: readonly [string, string][], pages: readonly PdfPage[]): string[] {
   const tokens = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const drawn = new Set((await pdfWords(pdf, tools)).flatMap((p) => p.words.flatMap((w) => tokens(w.text))));
+  const drawn = new Set(pages.flatMap((p) => p.words.flatMap((w) => tokens(w.text))));
   const missing = new Set<string>();
   for (const [, text] of texts) for (const t of tokens(text)) if (t.length >= 5 && /\p{L}/u.test(t) && !drawn.has(t)) missing.add(t);
   return [...missing];
@@ -113,7 +119,7 @@ function prose(texts: StyleText[], lang: string): ProseStats {
 
 const fits = (findings: readonly ReviewFinding[]) => findings.filter((f) => /does not fit/.test(f.message)).length;
 
-export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: string): Promise<BriefScore> {
+export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: string, filesDir?: string): Promise<BriefScore> {
   const why: string[] = [];
   const score: BriefScore = {
     id: brief.id,
@@ -124,6 +130,10 @@ export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: stri
     formulaErrors: null,
     charts: 0,
     expectCharts: brief.expectCharts,
+    chartCacheIssues: null,
+    chartBindingIssues: null,
+    printColumnSplits: null,
+    printChartSplits: null,
     overflow: 0,
     brokenWords: [],
     offBox: [],
@@ -136,6 +146,10 @@ export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: stri
     word: null,
     prose: null,
     pages: 0,
+    scannedPages: null,
+    officeFile: null,
+    previews: [],
+    sparsePages: [],
     gate: "fail",
     why,
   };
@@ -189,43 +203,69 @@ export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: stri
   }
   const zip = await JSZip.loadAsync(bytes);
   score.charts = await countCharts(zip);
+  if (kind === "xlsx") {
+    const { findings } = await previewFile(bytes, { kind });
+    score.chartCacheIssues = findings.filter((f) => f.id === "chart-cache-mismatch").length;
+    score.chartBindingIssues = findings.filter((f) => f.id === "chart-binding-broken").length;
+    const printed = await previewFile(bytes, { kind, runner: hostRunner() });
+    if (printed.printCoverage) {
+      score.printColumnSplits = printed.findings.filter((f) => f.id === "print-columns-split").length;
+      score.printChartSplits = printed.findings.filter((f) => f.id === "chart-split").length;
+    } else why.push(`print coverage not measured: ${printed.levelNote ?? "no render"}`);
+  }
   score.foreignLang = await foreignLangTags(zip, score.locale);
   score.flatLines = (await flatLineCharts(bytes)).length;
   score.pieLegendGaps = kind === "pptx" ? (await detachedPieLegends(bytes)).length : 0;
 
   try {
-    const out = await renderToPngs(bytes, kind, { tools, locale: score.locale, dpi: 50 });
+    if (filesDir) {
+      await mkdir(filesDir, { recursive: true });
+      const path = join(filesDir, `${brief.id}.${kind}`);
+      await writeFile(path, bytes);
+      score.officeFile = path;
+    }
+    const out = await renderToPngs(bytes, kind, { tools, locale: score.locale, dpi: REVIEW_DPI });
     score.pages = out.pages.length;
     if (pngDir && out.pages.length) {
       await mkdir(pngDir, { recursive: true });
-      await Promise.all(out.pages.map((png, i) => writeFile(join(pngDir, `${brief.id}-${i + 1}.png`), png)));
+      const paths = out.pages.map((_, i) => join(pngDir, `${brief.id}-${i + 1}.png`));
+      await Promise.all(out.pages.map((png, i) => writeFile(paths[i]!, png)));
+      score.previews = paths;
     }
+    const pages = await pdfWords(out.pdf, tools);
+    if (pages.length !== score.pages) why.push(`${pages.length} PDF pages scanned for ${score.pages} PNGs`);
     if (kind === "pptx") {
-      const layout = await deckLayoutScan(bytes, out.pdf, tools);
+      const layout = scanDeckLayout(await deckTextBoxes(bytes), pages);
       score.brokenWords = layout.brokenWords.map((w) => `${w.slide}:${w.word}`);
       score.offBox = layout.offBox.map((w) => `${w.slide}:${w.word}`);
-      const pages = await pdfWords(out.pdf, tools);
       const slides = brief.format === "deck" ? (brief.spec.slides ?? []) : [];
       slides.forEach((slide, i) => {
-        const gaps = CENTRED_KINDS.has(slide.kind) && pages[i] ? bodyGaps(pages[i]!, BODY_BAND_IN.top, BODY_BAND_IN.bottom) : null;
+        const page = pages[i];
+        const gaps = CENTRED_KINDS.has(slide.kind) && page ? bodyGaps(page, DECK_BODY_BAND_IN.top, DECK_BODY_BAND_IN.bottom) : null;
         if (gaps && Math.abs(gaps.bottomIn - gaps.topIn) > OFF_CENTRE_MAX_IN) score.offCentre.push(`${i + 1}: ${gaps.topIn}/${gaps.bottomIn} in`);
       });
       if (score.pages !== slides.length) why.push(`${score.pages} pages for ${slides.length} slides`);
     } else if (kind === "xlsx") {
-      const layout = await workbookLayoutScan(bytes, out.pdf, tools);
+      const layout = scanWorkbookLayout(await workbookTextCells(bytes), pages);
       score.clipped = layout.clipped.map((c) => `${c.sheet}!${c.ref}:${c.word}`);
       score.hashes = layout.hashes;
     } else if (brief.format === "document") {
       const parsed = parseDocumentSpec(brief.spec);
-      if (parsed.ok) score.brokenWords = await brokenDocumentWords(documentTexts(parsed.spec), out.pdf, tools);
+      if (parsed.ok) score.brokenWords = brokenDocumentWords(documentTexts(parsed.spec), pages);
+      score.sparsePages = nearEmptyPages(pages).map((i) => i + 1);
     }
+    score.scannedPages = pages.length;
   } catch (e) {
-    why.push(`render failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    why.push(`render evidence failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
   }
 
   if (!score.valid) why.push("package invalid");
   if (score.formulaErrors) why.push(`${score.formulaErrors} formula errors`);
   if (score.charts < brief.expectCharts) why.push(`${score.charts}/${brief.expectCharts} native charts`);
+  if (score.chartCacheIssues) why.push(`${score.chartCacheIssues} workbook chart series with stale or missing cached points`);
+  if (score.chartBindingIssues) why.push(`${score.chartBindingIssues} broken workbook chart series bindings`);
+  if (score.printColumnSplits) why.push(`${score.printColumnSplits} sheets print their columns across pages`);
+  if (score.printChartSplits) why.push(`${score.printChartSplits} workbook charts cut across printed pages`);
   if (score.pages === 0) why.push("no rendered pages");
   if (score.overflow) why.push(`${score.overflow} texts do not fit`);
   if (score.brokenWords.length) why.push(`broken words: ${score.brokenWords.slice(0, 4).join(", ")}`);
@@ -249,10 +289,14 @@ export async function scoreBrief(brief: Brief, tools: OfficeTools, pngDir?: stri
 
 const n0 = (xs: readonly unknown[]) => String(xs.length);
 
-export function scorecardMarkdown(rows: readonly BriefScore[]): string {
+export function scorecardMarkdown(rows: readonly BriefScore[], reportDir = ".", seeded: readonly SeededBrief[] = []): string {
   const head = [
-    "| Brief | Format | Locale | Valid file | Formulas (errors) | Native charts | Text that does not fit | Broken words / off box | Clipped / ### | Language tags | Flat lines / pie gaps / off-centre | Headings / numbering | Weak prose per 1,000 words | Pages | Gate |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "# Office scorecard",
+    "",
+    "Hand-written fixtures compiled and rendered with LibreOffice. The automated gate covers package checks and selected rendered text and geometry signals. Full visual review requires a reviewer.",
+    "",
+    "| Brief | Format | Locale | Valid file | Formulas (errors) | Native charts | Chart cache / binding issues | Print column / chart splits | Text that does not fit | Broken words / off box | Clipped / ### | Language tags | Flat lines / pie gaps / off-centre | Headings / numbering | Weak prose per 1,000 words | Automated gate |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ];
   const body = rows.map((r) => {
     const w = r.word;
@@ -263,6 +307,8 @@ export function scorecardMarkdown(rows: readonly BriefScore[]): string {
       r.valid ? "yes" : "no",
       r.formulas === null && r.formulaErrors === null ? "-" : `${r.formulas ?? "-"} (${r.formulaErrors ?? "-"})`,
       `${r.charts}/${r.expectCharts}`,
+      r.chartCacheIssues === null ? "-" : `${r.chartCacheIssues} / ${r.chartBindingIssues}`,
+      r.printColumnSplits === null ? "-" : `${r.printColumnSplits} / ${r.printChartSplits}`,
       String(r.overflow),
       r.format === "workbook" ? "-" : `${n0(r.brokenWords)} / ${r.format === "deck" ? n0(r.offBox) : "-"}`,
       r.format === "workbook" ? `${n0(r.clipped)} / ${r.hashes ?? "-"}` : "-",
@@ -270,12 +316,35 @@ export function scorecardMarkdown(rows: readonly BriefScore[]): string {
       `${r.flatLines} / ${r.format === "deck" ? r.pieLegendGaps : "-"} / ${r.format === "deck" ? n0(r.offCentre) : "-"}`,
       w ? `${w.styledHeadings}/${w.headings} / ${w.numbered.number + w.numbered.bullet}/${w.listItems.number + w.listItems.bullet}` : "-",
       r.prose ? `${r.prose.per1000} (${r.prose.words} words)` : "-",
-      String(r.pages),
       r.gate === "pass" ? "pass" : `FAIL: ${r.why.join("; ")}`,
     ];
     return `| ${cells.join(" | ")} |`;
   });
-  return [...head, ...body].join("\n");
+  const link = (label: string, path: string) => {
+    const target = relative(reportDir, path).split(sep).map(encodeURIComponent).join("/");
+    return `[${label}](${target})`;
+  };
+  const coverage = rows.map((row) => {
+    const previews = row.previews.map((path, i) => link(String(i + 1), path));
+    const file = row.officeFile ? link(row.officeFile.split(sep).at(-1)!, row.officeFile) : "—";
+    return `| ${row.id} | ${row.pages} | ${row.scannedPages ?? "incomplete"} | ${previews.join(", ") || "—"} | ${file} | ${row.sparsePages.join(", ") || "—"} |`;
+  });
+  const review = seeded.flatMap((brief) => ("visualReview" in brief ? [`- **${brief.id}** — ${brief.visualReview}`] : []));
+  return [
+    ...head,
+    ...body,
+    "",
+    "## Render coverage and visual review",
+    "",
+    `All PDF pages are rendered at ${REVIEW_DPI} DPI and cross-checked against the PDF text scan. Workbook pages reflect LibreOffice print pagination. Use \`--pngs\` to save the previews and \`--files\` to save the editable inputs to the renderer.`,
+    "",
+    "Sparse Word pages flag low text coverage for review. A reviewer determines whether whitespace is intentional and checks type size and alignment.",
+    "",
+    "| Brief | PNG pages rendered | PDF pages scanned | Saved PNGs | Editable file | Sparse Word pages |",
+    "|---|---|---|---|---|---|",
+    ...coverage,
+    ...(review.length ? ["", "### Seeded visual defects to inspect", "", ...review] : []),
+  ].join("\n");
 }
 
 async function main() {
@@ -290,15 +359,35 @@ async function main() {
     process.exit(2);
   }
   const only = flag("--only")?.split(",");
-  const set = args.includes("--seeded") ? SEEDED : BRIEFS;
-  const rows: BriefScore[] = [];
-  for (const brief of set.filter((b) => !only || only.includes(b.id))) rows.push(await scoreBrief(brief, tools, flag("--pngs")));
-  const table = scorecardMarkdown(rows);
-  console.log(table);
+  const seeded = args.includes("--seeded") ? SEEDED.filter((brief) => !only || only.includes(brief.id)) : [];
+  const selected = args.includes("--seeded") ? seeded : BRIEFS.filter((brief) => !only || only.includes(brief.id));
+  if (!selected.length) {
+    console.error("scorecard: no matching briefs");
+    process.exit(2);
+  }
   const out = flag("--out");
+  const pngDir = flag("--pngs");
+  const filesDir = flag("--files");
+  const rows: BriefScore[] = [];
+  for (const brief of selected) rows.push(await scoreBrief(brief, tools, pngDir, filesDir));
+  const table = scorecardMarkdown(rows, out ? dirname(out) : ".", seeded);
+  console.log(table);
   if (out) await writeFile(out, `${table}\n`);
   const passed = rows.filter((r) => r.gate === "pass").length;
-  console.log(`\n${passed}/${rows.length} briefs pass every gate.`);
+  console.log(`\n${passed}/${rows.length} briefs pass the automated gate.`);
+  const unexpected = seeded.filter((brief, i) => {
+    const row = rows[i]!;
+    if (row.pages === 0 || row.scannedPages !== row.pages) return true;
+    if ("expectedFailure" in brief) return !row.why.some((reason) => brief.expectedFailure.test(reason));
+    if (row.gate !== "pass") return true;
+    return brief.expectedPages !== undefined &&
+      (row.pages !== brief.expectedPages || !row.sparsePages.includes(brief.expectedSparsePage));
+  });
+  if (unexpected.length) {
+    console.error(`Unexpected seeded results: ${unexpected.map((brief) => brief.id).join(", ")}`);
+    process.exitCode = 3;
+    return;
+  }
   process.exitCode = passed === rows.length ? 0 : 1;
 }
 

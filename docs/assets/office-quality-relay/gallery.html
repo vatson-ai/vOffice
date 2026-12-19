@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Office creator comparison</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f5f0; color: #172923; font: 1rem/1.6 system-ui, sans-serif; }
+    header, main { width: min(100% - 2rem, 92rem); margin-inline: auto; }
+    header { padding-block: 3rem 1.5rem; }
+    h1, h2, h3 { line-height: 1.15; }
+    h1 { max-width: 20ch; margin: 0 0 1rem; font-size: clamp(2.5rem, 7vw, 5rem); letter-spacing: -.05em; }
+    h2 { margin: 0 0 .75rem; font-size: clamp(1.7rem, 4vw, 2.6rem); letter-spacing: -.035em; }
+    h3 { margin: 2rem 0 .5rem; font-size: 1.3rem; }
+    p { max-width: 78ch; margin: 0 0 1rem; }
+    a { color: #1d5e51; text-underline-offset: .2em; }
+    a:focus-visible { outline: .18rem solid #1d5e51; outline-offset: .2rem; }
+    nav ul, .downloads { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; margin: 0 0 1.25rem; list-style: none; }
+    .downloads a { display: inline-block; padding: .3rem .65rem; border: 1px solid #bac9c1; border-radius: .25rem; }
+    section { border-top: 1px solid #bac9c1; padding-block: 1.75rem 2.5rem; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    figure { margin: 0; }
+    figure + figure { margin-top: 1rem; }
+    figure a { display: block; }
+    img { display: block; width: 100%; height: auto; border: 1px solid #d5dad4; background: white; }
+    figcaption { padding-top: .35rem; font-size: .9rem; color: #3e554a; }
+    @media (max-width: 42rem) { .pair { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Office creator comparison</h1>
+    <p>Three shared briefs, six editable files. Compare public library 0.3.0 with independent scripted references. Select any preview to open its 150 DPI image.</p>
+    <nav aria-label="Comparison sections">
+      <ul>
+        <li><a href="#policy">Word policy</a></li>
+        <li><a href="#cash">Excel cash plan</a></li>
+        <li><a href="#deck">PowerPoint deck</a></li>
+        <li><a href="#validation">Validation</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section id="policy">
+      <h2>Expense policy</h2>
+      <ul class="downloads">
+        <li><a href="public-0.3.0/expense-policy.docx" download>Public library 0.3.0 · DOCX</a></li>
+        <li><a href="independent/expense-policy.docx" download>Independent reference · DOCX</a></li>
+      </ul>
+      <p>Both policies fit on a single page and keep both numbering levels readable. The public file has a high-contrast table header and a larger gap before the claims procedure. The reference uses more row padding and alternating shading.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/expense-policy-1.png" aria-label="Open full-size Public library · policy page"><img src="public-0.3.0/expense-policy-1.png" alt="Public library · policy page" width="1275" height="1650" loading="lazy"></a>
+            <figcaption>Public library · policy page</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="independent/expense-policy-1.png" aria-label="Open full-size Independent reference · policy page"><img src="independent/expense-policy-1.png" alt="Independent reference · policy page" width="1275" height="1650" loading="lazy"></a>
+            <figcaption>Independent reference · policy page</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section id="cash">
+      <h2>H1 2027 cash plan</h2>
+      <ul class="downloads">
+        <li><a href="public-0.3.0/cash-plan.xlsx" download>Public library 0.3.0 · XLSX</a></li>
+        <li><a href="independent/cash-plan.xlsx" download>Independent reference · XLSX</a></li>
+      </ul>
+      <h3>Full sheet</h3>
+      <p>The reference groups all five input values and highlights closing cash. The public workbook keeps January sales in the results grid and shows exact displayed values above each bar. Both show each month and the complete cash trend here.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="common-render/public-0.3.0/cash-plan-sheet-1.png" aria-label="Open full-size Public library · full sheet"><img src="common-render/public-0.3.0/cash-plan-sheet-1.png" alt="Public library · full sheet" width="1269" height="880" loading="lazy"></a>
+            <figcaption>Public library · full sheet</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/cash-plan-sheet-1.png" aria-label="Open full-size Independent reference · full sheet"><img src="common-render/independent/cash-plan-sheet-1.png" alt="Independent reference · full sheet" width="1328" height="1210" loading="lazy"></a>
+            <figcaption>Independent reference · full sheet</figcaption>
+          </figure>
+        </div>
+      </div>
+      <h3>Default print layout</h3>
+      <p>The public workbook fits on one landscape page. In the reference, the default portrait layout splits the chart and moves May, June and H1 totals to a second page.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/cash-plan-1.png" aria-label="Open full-size Public library · landscape print page"><img src="public-0.3.0/cash-plan-1.png" alt="Public library · landscape print page" width="1650" height="1275" loading="lazy"></a>
+            <figcaption>Public library · landscape print page</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/cash-plan-1.png" aria-label="Open full-size Independent reference · portrait print page 1 of 2"><img src="common-render/independent/cash-plan-1.png" alt="Independent reference · portrait print page 1 of 2" width="1241" height="1754" loading="lazy"></a>
+            <figcaption>Independent reference · portrait print page 1 of 2</figcaption>
+          </figure>
+          <figure>
+            <a href="common-render/independent/cash-plan-2.png" aria-label="Open full-size Independent reference · portrait print page 2 of 2"><img src="common-render/independent/cash-plan-2.png" alt="Independent reference · portrait print page 2 of 2" width="1241" height="1754" loading="lazy"></a>
+            <figcaption>Independent reference · portrait print page 2 of 2</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section id="deck">
+      <h2>Harbor Bikes Q3 update</h2>
+      <ul class="downloads">
+        <li><a href="public-0.3.0/harbor-bikes.pptx" download>Public library 0.3.0 · PPTX</a></li>
+        <li><a href="independent/harbor-bikes.pptx" download>Independent reference · PPTX</a></li>
+      </ul>
+      <h3>Cover</h3>
+      <p>The reference uses a larger headline and gives Harbor Bikes its own line. Both covers leave much of the canvas open.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/harbor-bikes-1.png" aria-label="Open full-size Public library · slide 1, Cover"><img src="public-0.3.0/harbor-bikes-1.png" alt="Public library · slide 1, Cover" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Public library · slide 1, Cover</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/harbor-bikes-1.png" aria-label="Open full-size Independent reference · slide 1, Cover"><img src="common-render/independent/harbor-bikes-1.png" alt="Independent reference · slide 1, Cover" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Independent reference · slide 1, Cover</figcaption>
+          </figure>
+        </div>
+      </div>
+      <h3>Q3 revenue and customer rating</h3>
+      <p>The reference enlarges the KPI labels and wraps two of them. The public deck keeps all three labels on single lines in taller panels.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/harbor-bikes-2.png" aria-label="Open full-size Public library · slide 2, Q3 revenue and customer rating"><img src="public-0.3.0/harbor-bikes-2.png" alt="Public library · slide 2, Q3 revenue and customer rating" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Public library · slide 2, Q3 revenue and customer rating</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/harbor-bikes-2.png" aria-label="Open full-size Independent reference · slide 2, Q3 revenue and customer rating"><img src="common-render/independent/harbor-bikes-2.png" alt="Independent reference · slide 2, Q3 revenue and customer rating" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Independent reference · slide 2, Q3 revenue and customer rating</figcaption>
+          </figure>
+        </div>
+      </div>
+      <h3>Revenue by month</h3>
+      <p>Both charts show all six values. The reference gives the chart more room relative to the callouts and includes a labeled vertical axis.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/harbor-bikes-3.png" aria-label="Open full-size Public library · slide 3, Revenue by month"><img src="public-0.3.0/harbor-bikes-3.png" alt="Public library · slide 3, Revenue by month" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Public library · slide 3, Revenue by month</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/harbor-bikes-3.png" aria-label="Open full-size Independent reference · slide 3, Revenue by month"><img src="common-render/independent/harbor-bikes-3.png" alt="Independent reference · slide 3, Revenue by month" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Independent reference · slide 3, Revenue by month</figcaption>
+          </figure>
+        </div>
+      </div>
+      <h3>Next steps</h3>
+      <p>The public deck groups actions in three numbered rows. The reference aligns owner names and due dates under shared headings, making those fields easier to scan.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/harbor-bikes-4.png" aria-label="Open full-size Public library · slide 4, Next steps"><img src="public-0.3.0/harbor-bikes-4.png" alt="Public library · slide 4, Next steps" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Public library · slide 4, Next steps</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/harbor-bikes-4.png" aria-label="Open full-size Independent reference · slide 4, Next steps"><img src="common-render/independent/harbor-bikes-4.png" alt="Independent reference · slide 4, Next steps" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Independent reference · slide 4, Next steps</figcaption>
+          </figure>
+        </div>
+      </div>
+      <h3>Questions and ideas</h3>
+      <p>The reference repeats its cover hierarchy and enlarges the deadline line. Both include the same request and deadline.</p>
+      <div class="pair">
+        <div>
+          <figure>
+            <a href="public-0.3.0/harbor-bikes-5.png" aria-label="Open full-size Public library · slide 5, Questions and ideas"><img src="public-0.3.0/harbor-bikes-5.png" alt="Public library · slide 5, Questions and ideas" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Public library · slide 5, Questions and ideas</figcaption>
+          </figure>
+        </div>
+        <div>
+          <figure>
+            <a href="common-render/independent/harbor-bikes-5.png" aria-label="Open full-size Independent reference · slide 5, Questions and ideas"><img src="common-render/independent/harbor-bikes-5.png" alt="Independent reference · slide 5, Questions and ideas" width="2001" height="1125" loading="lazy"></a>
+            <figcaption>Independent reference · slide 5, Questions and ideas</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section id="validation">
+      <h2>Validation</h2>
+      <p><strong>Facts and formulas.</strong> Both sets passed the source checks. Independent calculations verify the workbook caches and chart points, including June closing cash of $127,847.13. The deck’s service share is 111 ÷ 242 = 45.87%.</p>
+      <p><strong>Editable structure.</strong> Both sets retain native Word lists and tables, Excel formulas and a linked chart, and PowerPoint text and a chart with an embedded workbook. All 168 XML parts passed schema and semantic validation. Microsoft Office desktop edit/save behavior remains unverified.</p>
+      <p><strong>Rendering.</strong> LibreOfficeDev 26.8.0.0.alpha0 and Poppler 26.05.0 produced 17 inspected images across the two sets, including the full-sheet and default print views. The runtime used Carlito and Liberation Sans. <a href="README.md">Methods and reproduction</a> · <a href="source.json">Shared briefs and data</a></p>
+    </section>
+  </main>
+</body>
+</html>

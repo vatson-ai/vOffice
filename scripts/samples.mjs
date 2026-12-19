@@ -9,7 +9,7 @@
 // properties, so their bytes change from run to run, the pictures do not.
 
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -18,14 +18,16 @@ const { findOfficeTools, renderToPngs } = await import(`${root}packages/office-r
 const { editDocument } = await import(`${root}packages/office-edit/dist/index.js`);
 const { officePlaybooks } = await import(`${root}packages/office-tools/dist/index.js`);
 
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+const source = JSON.parse(await readFile(new URL("../docs/assets/office-quality-relay/source.json", import.meta.url), "utf8"));
+const { inputs, months, rows, sheet, locale, title, chartTitle } = source.cashPlan.content;
+const { openingCash, monthlyGrowth, fixedCosts, materialsRate, januarySales } = inputs;
 const cols = ["B", "C", "D", "E", "F", "G"];
 const money = '"$"#,##0';
 
 /** A six-month cash plan: inputs, live formulas, a totals column and a chart. */
 const cashFlow = {
-  locale: "en-US",
-  title: "Cash flow plan H1 2027",
+  locale,
+  title,
   styles: [
     { id: "title", bold: true, fontSize: 14 },
     { id: "head", bold: true, fill: "1F3A5F", fontColor: "FFFFFF", align: "right" },
@@ -36,34 +38,36 @@ const cashFlow = {
   ],
   sheets: [
     {
-      name: "Cash flow",
+      name: sheet,
       freeze: { rows: 7, cols: 1 },
       columns: [
-        { col: "A", width: 24 },
+        { col: "A", width: 26 },
         ...cols.map((col) => ({ col, width: 11 })),
         { col: "H", width: 12 },
       ],
       cells: [
-        { ref: "A1", value: "Cash flow plan, January to June 2027", style: "title" },
-        { ref: "A3", value: "Opening cash", role: "label" },
-        { ref: "B3", value: 40_000, role: "input", style: "usd", note: "Bank balance on 31 December 2026" },
-        { ref: "A4", value: "Monthly growth in sales", role: "label" },
-        { ref: "B4", value: 0.04, role: "input", style: "pct" },
-        { ref: "A5", value: "Rent and salaries per month", role: "label" },
-        { ref: "B5", value: 21_000, role: "input", style: "usd" },
+        { ref: "A1", value: title, style: "title" },
+        { ref: "A3", value: openingCash.label, role: "label" },
+        { ref: "B3", value: openingCash.value, role: "input", style: "usd", note: openingCash.note },
+        { ref: "A4", value: monthlyGrowth.label, role: "label" },
+        { ref: "B4", value: monthlyGrowth.value, role: "input", style: "pct" },
+        { ref: "A5", value: fixedCosts.label, role: "label" },
+        { ref: "B5", value: fixedCosts.value, role: "input", style: "usd" },
+        { ref: "A6", value: materialsRate.label, role: "label" },
+        { ref: "B6", value: materialsRate.value, role: "input", style: "pct" },
         { ref: "A7", value: "Month", style: "headLeft" },
-        ...cols.map((col, i) => ({ ref: `${col}7`, value: `${months[i]} 2027`, style: "head" })),
+        ...cols.map((col, i) => ({ ref: `${col}7`, value: months[i], style: "head" })),
         { ref: "H7", value: "Total", style: "head" },
-        { ref: "A8", value: "Sales", role: "label" },
-        { ref: "B8", value: 52_000, role: "input", style: "usd" },
+        { ref: "A8", value: januarySales.label, role: "label" },
+        { ref: "B8", value: januarySales.value, role: "input", style: "usd" },
         ...cols.slice(1).map((col, i) => ({ ref: `${col}8`, formula: `=${cols[i]}8*(1+$B$4)`, role: "calc", style: "usd" })),
-        { ref: "A9", value: "Materials (38% of sales)", role: "label" },
-        ...cols.map((col) => ({ ref: `${col}9`, formula: `=-${col}8*0.38`, role: "calc", style: "usd" })),
-        { ref: "A10", value: "Rent and salaries", role: "label" },
+        { ref: "A9", value: rows.materials, role: "label" },
+        ...cols.map((col) => ({ ref: `${col}9`, formula: `=-${col}8*$B$6`, role: "calc", style: "usd" })),
+        { ref: "A10", value: rows.fixedCosts, role: "label" },
         ...cols.map((col) => ({ ref: `${col}10`, formula: "=-$B$5", role: "calc", style: "usd" })),
-        { ref: "A11", value: "Net cash flow", role: "label", style: { bold: true } },
+        { ref: "A11", value: rows.netCashFlow, role: "label", style: { bold: true } },
         ...cols.map((col) => ({ ref: `${col}11`, formula: `=SUM(${col}8:${col}10)`, role: "calc", style: "total" })),
-        { ref: "A12", value: "Closing cash", role: "label", style: { bold: true } },
+        { ref: "A12", value: rows.closingCash, role: "label", style: { bold: true } },
         { ref: "B12", formula: "=$B$3+B11", role: "calc", style: "total" },
         ...cols.slice(1).map((col, i) => ({ ref: `${col}12`, formula: `=${cols[i]}12+${col}11`, role: "calc", style: "total" })),
         ...[8, 9, 10, 11].map((r) => ({ ref: `H${r}`, formula: `=SUM(B${r}:G${r})`, role: "calc", style: r === 11 ? "total" : "usd" })),
@@ -71,12 +75,12 @@ const cashFlow = {
       charts: [
         {
           type: "column",
-          title: "Closing cash by month",
+          title: chartTitle,
           anchor: "A14",
           widthCols: 12,
           heightRows: 15,
-          categories: "'Cash flow'!$B$7:$G$7",
-          series: [{ name: "Closing cash", values: "'Cash flow'!$B$12:$G$12", color: "1F4E79" }],
+          categories: `'${sheet}'!$B$7:$G$7`,
+          series: [{ name: rows.closingCash, values: `'${sheet}'!$B$12:$G$12`, color: "1F4E79" }],
           yAxis: { numFmt: money },
           legend: "none",
         },
@@ -86,113 +90,58 @@ const cashFlow = {
 };
 
 /** A five-slide quarterly update: title, KPIs, chart with key figures, next steps, close. */
+const harborBikes = source.harborBikes.content;
+const [cover, kpis, evidence, actions, close] = harborBikes.slides;
+const [bikes, service] = evidence.chart.series.map(({ values }) => values);
+const sum = (values) => values.reduce((total, value) => total + value, 0);
+const revenue = sum(bikes) + sum(service);
+const change = (values) => Math.round(((values.at(-1) - values[0]) / values[0]) * 100);
+const percentChange = (values) => {
+  const rounded = change(values);
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
+};
+const [revenueKpi, serviceKpi, ratingKpi] = kpis.items;
+const [serviceStat, bikesStat] = evidence.stats;
 const deck = {
-  lang: "en-US",
-  title: "Q3 update",
-  company: "Harbor Bikes",
+  ...harborBikes,
   theme: { colors: { accent: "1F4E79", accent2: "D97706" } },
-  footer: "Harbor Bikes · Q3 update",
   slides: [
-    { kind: "title", title: "Q3 update", subtitle: "Sales, service and the plan to spring" },
+    cover,
     {
-      kind: "kpis",
-      title: "A better quarter, carried by service",
+      ...kpis,
       items: [
-        { value: "$242k", label: "Revenue in Q3", delta: "+9%", trend: "up" },
-        { value: "47%", label: "Share of revenue from service", delta: "+11 pt", trend: "up" },
-        { value: "31%", label: "Gross margin", delta: "-2 pt", trend: "down" },
-        { value: "4.8", label: "Average customer rating out of 5", delta: "+0.2", trend: "up" },
+        { ...revenueKpi, value: `$${revenue}k` },
+        { ...serviceKpi, value: `${((sum(service) / revenue) * 100).toFixed(2)}%` },
+        ratingKpi,
       ],
     },
     {
-      kind: "chart",
-      title: "Service revenue passed bike sales in September",
-      takeaway: "Repairs and fittings grew every month of the quarter.",
-      chart: {
-        type: "column",
-        categories: ["July", "August", "September"],
-        series: [
-          { name: "Bike sales", values: [48, 44, 39] },
-          { name: "Service", values: [31, 38, 42] },
-        ],
-        unit: "USD thousands",
-        showValues: true,
-      },
+      ...evidence,
       stats: [
-        { value: "+35%", caption: "Service, Sep vs Jul" },
-        { value: "-19%", caption: "Bike sales, Sep vs Jul" },
+        { ...serviceStat, value: percentChange(service) },
+        { ...bikesStat, value: percentChange(bikes) },
       ],
     },
-    {
-      kind: "cards",
-      title: "Next steps",
-      layout: "list",
-      cards: [
-        { title: "Hire a second mechanic", body: "Brings repair waiting time back under three days.", fields: [{ label: "Owner", value: "Maya (store lead)" }, { label: "Due", value: "1 Nov 2026" }] },
-        { title: "Move the service desk to the front of the store", body: "Customers find it without asking; frees the back room for stock.", fields: [{ label: "Owner", value: "Leo (operations)" }, { label: "Due", value: "15 Dec 2026" }] },
-        { title: "Agree the spring order with two suppliers", body: "Order 20% fewer bikes and more parts than last spring.", fields: [{ label: "Owner", value: "Sam (owner)" }, { label: "Due", value: "31 Jan 2027" }] },
-      ],
-    },
-    { kind: "closing", title: "Questions and ideas", subtitle: "Send ideas for the spring plan to Sam by 30 November." },
+    actions,
+    close,
   ],
 };
 
 /** A short policy: headings, a numbered procedure and a table of limits. */
 const policy = {
-  lang: "en-US",
-  title: "Expense policy",
-  subtitle: "How to spend, approve and claim company money",
-  page: { size: "Letter", orientation: "portrait" },
-  header: "Expense policy",
-  footer: "Internal · Version 1.0",
-  blocks: [
-    { kind: "heading", level: 1, text: "Purpose" },
-    {
-      kind: "paragraph",
-      text: [
-        "This policy explains which costs the company pays and how to claim them. It applies to ",
-        { text: "every employee and contractor", bold: true },
-        " who spends money for the company.",
-      ],
-    },
-    { kind: "heading", level: 1, text: "Spending limits" },
-    {
-      kind: "paragraph",
-      text: "Spend within these limits without asking first. Above a limit, ask your manager in writing before you buy.",
-    },
-    {
-      kind: "table",
-      columns: ["Category", "Limit without approval", "Receipt needed"],
-      rows: [
-        ["Travel by train or bus", "$250 per trip", "Yes"],
-        ["Hotel", "$180 per night", "Yes"],
-        ["Meals while travelling", "$60 per day", "Yes"],
-        ["Software and subscriptions", "$50 per month", "Yes"],
-        ["Office supplies", "$100 per order", "Above $25"],
-      ],
-    },
-    { kind: "heading", level: 1, text: "How to claim" },
-    {
-      kind: "list",
-      style: "number",
-      items: [
-        "Keep the receipt, on paper or as a photo",
-        "Fill in the expense form within 30 days of the purchase",
-        { text: "Add the project or customer the cost belongs to", level: 1 },
-        { text: "Attach every receipt", level: 1 },
-        "Send the form to your manager for approval",
-        "Finance pays approved claims with the next monthly salary",
-      ],
-    },
-    { kind: "heading", level: 1, text: "What the company does not pay" },
-    {
-      kind: "list",
-      style: "bullet",
-      items: ["Fines and parking tickets", "Personal travel added to a business trip", "Alcohol, unless a client meal was approved first"],
-    },
-    { kind: "heading", level: 2, text: "Questions" },
-    { kind: "paragraph", text: "Ask the finance team. They review this policy every year in January." },
-  ],
+  ...source.expensePolicy.content,
+  blocks: source.expensePolicy.content.blocks.map((block) =>
+    block.kind === "list" && block.style === "number"
+      ? {
+          ...block,
+          items: block.items.map((item) => {
+            if (item === "Keep the receipt, on paper or as a photo") return "Keep the receipts required by the table, on paper or as photos";
+            if (item.text === "Attach every receipt") return { ...item, text: "Attach the receipts required by the table" };
+            return item;
+          }),
+        }
+      : block,
+  ),
 };
 
 /** The contract playbook's example and its redline, with the placeholders filled in. */

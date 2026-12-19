@@ -3,8 +3,6 @@ import { useId } from "react";
 import { cn } from "@/lib/cn";
 import { appName } from "@/lib/shared";
 
-const [brand, product] = appName.split(" ");
-
 /** The page character: a page with a turned corner, a sheet grid and two calm eyes. */
 export function Mark({ className, title }: { className?: string; title?: string }) {
   const id = useId().replace(/:/g, "");
@@ -40,9 +38,7 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 font-semibold tracking-[-0.02em] text-[15px]", className)}>
       <Mark className="h-[22px] w-auto" />
-      <span>
-        {brand} <span className="text-fd-muted-foreground font-medium">{product}</span>
-      </span>
+      <span>{appName}</span>
     </span>
   );
 }

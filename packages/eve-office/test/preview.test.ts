@@ -125,7 +125,7 @@ describe("preview_file level 1 (no LibreOffice, no sandbox commands)", () => {
       expect(ids(output, "error"), JSON.stringify(output.findings)).toEqual([]);
       expect(ids(output, "warning"), JSON.stringify(output.findings)).toEqual([]);
       expect(output.outline.join("\n")).toContain(unit);
-      expect(String(model.value)).toContain("No errors or warnings: the layout is ready to deliver.");
+      expect(String(model.value)).toContain("The automated layout checks reported no errors or warnings.");
     }
     const { output } = await made(createDeck, { title: "Plan", slides: [{ kind: "bullets", title: "Results", bullets: ["Revenue [[amount]]", "Costs [[amount]]"] }] }, sandbox);
     expect(output.findings.filter((f) => f.id === "placeholder").map((f) => f.severity)).toEqual(["info"]);
@@ -191,6 +191,7 @@ describe("preview_file level 1 (no LibreOffice, no sandbox commands)", () => {
     expect(output.level).toBe(1.5);
     expect(output.images.length).toBeLessThanOrEqual(6);
     expect(output.images.map((i) => i.page)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(output.imageCoverage).toEqual({ unit: "slide", total: 10, basis: "approximate", omitted: 4, nextPages: "7-10" });
     expect(output.images.every((i) => i.width <= 1000)).toBe(true);
     expect(output.images.reduce((a, i) => a + Buffer.from(i.base64, "base64").length, 0)).toBeLessThan(1_500_000);
     expect(Buffer.from(output.images[0]!.base64, "base64").subarray(1, 4).toString()).toBe("PNG");
@@ -212,17 +213,26 @@ describe.skipIf(!tools)("preview_file level 2 (LibreOffice in the sandbox)", () 
   it("renders in the sandbox, merges findings, and keeps images within the limits", async () => {
     const box = await hostSandbox();
     cleanup.push(box.dispose);
-    const spec = { title: "Overflow", slides: [...EXAMPLE_DECK_SPEC.slides, { kind: "bullets", title: "Too much text", bullets: Array.from({ length: 10 }, (_, i) => long(i)) }] };
-    const { output, model } = await made(createDeck, spec, box, { images: true, pages: "1-11" });
+    const spec = { title: "Overflow", slides: [...EXAMPLE_DECK_SPEC.slides.slice(0, 8), { kind: "bullets", title: "Too much text", bullets: Array.from({ length: 10 }, (_, i) => long(i)) }] };
+    const { output, model } = await made(createDeck, spec, box, { images: true });
     expect(output.level, output.levelNote).toBe(2);
-    expect(ids(output, "error")).toContain("text-overflow@slide 11");
+    expect(ids(output, "error")).toContain("text-overflow@slide 9");
     // Level 2 measures replace the level 1 estimates of the same check.
-    expect(output.findings.filter((f) => f.id === "text-overflow" && f.location === "slide 11")).toHaveLength(1);
-    expect(output.images.length).toBe(6);
+    expect(output.findings.filter((f) => f.id === "text-overflow" && f.location === "slide 9")).toHaveLength(1);
+    expect(output.images.map((i) => i.page)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(output.imageCoverage).toEqual({ unit: "slide", total: 9, basis: "libreoffice", omitted: 3, nextPages: "7-9" });
     const total = output.images.reduce((a, i) => a + Buffer.from(i.base64, "base64").length, 0);
     expect(total).toBeLessThan(1_500_000);
     expect(output.images.every((i) => i.width <= 1000 && i.width >= 300)).toBe(true);
-    expect(String((model.value as { type: string; text?: string }[])[0]!.text)).toContain("level 2");
+    const summary = (model.value as { type: string; text?: string }[])[0]!.text;
+    expect(summary).toContain('pages: "7-9"');
+    expect(summary).toContain("ERROR [text-overflow] (render measurement) slide 9");
+    const followup = await call(previewFile, { path: output.path, images: true, pages: output.imageCoverage?.nextPages }, box);
+    expect(followup.output).toMatchObject({
+      images: [{ page: 7 }, { page: 8 }, { page: 9 }],
+      imageCoverage: { unit: "slide", total: 9, basis: "libreoffice", omitted: 6 },
+    });
+    expect((followup.output as typeof output).imageCoverage?.nextPages).toBeUndefined();
     // The temp folder in the sandbox is gone.
     const left = await box.run({ command: 'ls -d "${TMPDIR:-/tmp}"/office-preview-* 2>/dev/null | wc -l' });
     expect(Number(left.stdout.trim())).toBe(0);

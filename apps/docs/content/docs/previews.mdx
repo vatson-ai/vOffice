@@ -43,7 +43,8 @@ Slide 2: title "The quarter in three numbers"; text "$242k"; text "Revenue in Q3
 Slide 3: title "Service revenue passed bike sales in September"; ...; column chart, 2 series x 3 points
 Slide 4: title "What worked and what did not"; text "Worked"; 3 bullets; text "Did not work"; 3 bullets
 Slide 5: title "Next steps"; ...
-No errors or warnings: the layout is ready to deliver.
+Review found 0 errors, 0 warnings, and 0 notes. Showing 0 of 0 findings.
+The automated layout checks reported no errors or warnings.
 ```
 
 | Level | Runs when | What it measures |
@@ -57,6 +58,14 @@ Documents are measured section by section: a landscape section has its own page 
 **Files the person gave.** A file that names the program that saved it (Word, Excel, PowerPoint, LibreOffice, also after an edit) is previewed as someone else's file: the result never says to call a create tool again, and layout findings that no edit can change (column widths, page flow, design choices such as `table-no-total`) come as `INFO`. Findings an edit can fix, such as a formula error or text that runs out of its box, keep their level. Files the create tools make name no program.
 
 The result says which level ran and why. With `images: true` it also returns PNG images (at most six pages, 1000 px wide, 1.5 MB in total) for a model that reads images. Images are off by default, because a model without vision fails on image parts.
+
+Word and PowerPoint previews report how many pages or slides have images in the current call and how many were omitted. Start with `images: true` and request the remaining ranges with `pages`, for example `"7-9"` after checking the first six slides. Track which images you inspected for the current saved copy. An automated check can report a finding on a slide outside the image batch. If LibreOffice exports a different number of PDF pages than the original slide count, use the actual PDF page numbers for the images and the slide numbers for file findings.
+
+Word and PowerPoint previews count all findings and show up to 40 in the model summary, marked with their measurement source. For a partially clipped PowerPoint text box, the preview can provide an `edit_deck` plan with `fit_text_box` and the slide-local shape ID. Confirm the clipping from the slide image, save a copy, then check the repaired slide for clipping and overlap.
+
+For Excel charts linked to a local row or column, `chart-cache-mismatch` reports stale or missing saved series points when the source cells hold saved numeric values. `chart-binding-broken` reports a link to a missing worksheet or a reference Excel marked as broken. A PDF render can refresh the plotted data, so check the saved workbook findings even when the image looks correct. Check formula results and the intended series range against the source data separately.
+
+With a LibreOffice render, an Excel preview also reports the default print layout of each visible sheet: `printCoverage` lists each printed page with its cell range, and the sheet's outline line ends with "prints on page N (range)". `print-columns-split` reports a sheet whose columns need more than one page width, and `chart-split` reports a chart cut across printed pages. Fix both with `print: { fitWidth: true }` on the sheet (with `landscape: true` for a wide sheet), narrower columns, or a chart placed where one page holds it. Hidden sheets are skipped, and a print area limits the reported cells. When the measuring copy prints a different number of pages than the workbook, the result says print coverage was not measured.
 
 ## What the checks look for
 

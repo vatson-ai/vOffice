@@ -10,8 +10,58 @@ async function build(input: DocumentSpecInput) {
   expect((await validatePackage(r.bytes, "docx")).issues).toEqual([]);
   const zip = await JSZip.loadAsync(r.bytes);
   const read = async (p: string) => (await zip.file(p)?.async("string")) ?? "";
-  return { r, doc: await read("word/document.xml"), settings: await read("word/settings.xml"), rels: await read("word/_rels/document.xml.rels") };
+  return { r, doc: await read("word/document.xml"), settings: await read("word/settings.xml"), rels: await read("word/_rels/document.xml.rels"), styles: await read("word/styles.xml"), footer: await read("word/footer1.xml") };
 }
+
+describe("document design", () => {
+  const input: DocumentSpecInput = {
+    title: "Test report",
+    subtitle: "April review",
+    footer: "Operations",
+    blocks: [
+      { kind: "heading", level: 1, text: "Summary" },
+      { kind: "paragraph", text: "The findings follow." },
+      { kind: "section", orientation: "landscape" },
+      { kind: "table", columns: ["Item", "Cost"], rows: [["A", 52]] },
+    ],
+  };
+
+  it("writes editable styles and uses physical margins for landscape tables and footer tabs", async () => {
+    const { doc, styles, footer } = await build({
+      ...input,
+      page: { marginsPt: { top: 54, left: 90, right: 60 } },
+      design: {
+        bodySizePt: 11.2, titleSizePt: 30, heading1SizePt: 19, heading2SizePt: 15.5, heading3SizePt: 12,
+        lineHeight: 1.15, paragraphAfterPt: 7, headingBeforePt: 16, headingAfterPt: 0,
+        titleAlignment: "center", titleRule: false,
+      },
+    });
+    expect(styles).toMatch(/<w:docDefaults>[\s\S]*?<w:sz w:val="22"\/>[\s\S]*?<w:spacing[^>]*w:after="140"[^>]*w:line="276"/);
+    expect(styles).toMatch(/w:styleId="Title"(?:(?!<\/w:style>)[\s\S])*<w:jc w:val="center"\/(?:(?!<\/w:style>)[\s\S])*w:sz w:val="60"/);
+    for (const [level, size] of [[1, 38], [2, 31], [3, 24]]) {
+      const style = styles.split(`w:styleId="Heading${level}"`)[1]?.split("</w:style>")[0];
+      expect(style).toContain("<w:keepNext/>");
+      expect(style).toMatch(/<w:spacing w:after="0" w:before="320"/);
+      expect(style).toContain(`<w:sz w:val="${size}"/>`);
+    }
+    expect(doc).toContain('<w:pStyle w:val="Heading1"/>');
+    expect(doc).toMatch(/<w:jc w:val="center"\/>(?:(?!<\/w:p>)[\s\S])*April review/);
+    expect(doc).not.toContain("<w:pBdr>");
+    expect(doc.match(/<w:pgMar\b[^>]+\/>/g)).toHaveLength(2);
+    expect(doc.match(/<w:pgMar\b[^>]*w:top="1080"[^>]*w:right="1200"[^>]*w:bottom="1440"[^>]*w:left="1800"/g)).toHaveLength(2);
+    expect(doc).toContain('<w:tblW w:type="dxa" w:w="12840"/>');
+    expect(footer).toContain('w:pos="9240"');
+  });
+
+  it("preserves document content and defaults when optional controls are empty", async () => {
+    const defaults = await build(input);
+    const empty = await build({ ...input, page: { marginsPt: {} }, design: {} });
+    expect(empty.doc).toEqual(defaults.doc);
+    expect(empty.styles).toEqual(defaults.styles);
+    expect(empty.footer).toEqual(defaults.footer);
+    expect(defaults.doc).toContain("<w:pBdr>");
+  });
+});
 
 describe("letters and memos", () => {
   it("writes line breaks, no title with titleStyle none, links and underlines", async () => {

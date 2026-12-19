@@ -4,7 +4,9 @@ description: Give your model the tools with the AI SDK, call the engines from yo
 icon: Rocket
 ---
 
-No API key, no account. Everything runs in your Node backend and makes no network requests. Node 22 or newer.
+vOffice runs in your Node backend. The office engine needs no API key and makes no network requests; your model provider may need a key. Use Node 24 for eve and for building this repo. Other packages support Node 22 or newer. Browser and Edge runtimes are not supported.
+
+vOffice packages still use the `@vatsonai/*` names. These docs describe the latest release. Check the registry with `npm view @vatsonai/ai-sdk-office version` and keep directly installed office packages on the same release.
 
 ## AI SDK
 
@@ -171,6 +173,8 @@ The file name is the mount prefix, so the tools appear as `office__create_workbo
 Each create tool writes the file into the session sandbox under `office/<filename>` and returns its path. The tool result that channels and hooks receive also carries `file: { path, filename, mediaType, size }`, so a channel can post the file.
 
 <img src="/media/diagrams/03-inside-an-eve-agent.svg" alt="Inside an eve agent: the agent calls office__create_*, the file lands in /workspace/office/, the channel posts it; attachments in .eve/attachments/ go through office__read_text" className="rounded-xl" />
+
+Try the [eve sales-review walkthrough](/docs/eve-use-case): one CSV, three editable files, and known totals to check.
 
 ## LibreOffice (optional)
 

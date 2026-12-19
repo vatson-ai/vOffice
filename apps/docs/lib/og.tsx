@@ -4,8 +4,6 @@ import { ImageResponse } from "next/og";
 
 import { appName } from "./shared";
 
-const [brand, product] = appName.split(" ");
-
 const media = (path: string) => join(process.cwd(), "public/media", path);
 const dataUri = (path: string, type: string) => `data:${type};base64,${readFileSync(media(path)).toString("base64")}`;
 
@@ -21,8 +19,7 @@ export function ogImage({ title, description, kicker }: { title: string; descrip
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 0 64px 72px", width: 700 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 30, fontWeight: 600 }}>
             <img src={mark} width={44} height={44} alt="" />
-            <span>{brand}</span>
-            <span style={{ color: "#6b655b" }}>{product}</span>
+            <span>{appName}</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <div style={{ fontSize: title.length > 40 ? 58 : 70, fontWeight: 700, lineHeight: 1.02, letterSpacing: "-0.035em" }}>{title}</div>

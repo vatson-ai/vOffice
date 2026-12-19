@@ -51,10 +51,11 @@ describe("tool guidance", () => {
     }
   });
 
-  it("each edit tool is for a file the person gave, read first", () => {
-    for (const tool of [editDocument, editWorkbook, editDeck]) {
-      expect(description(tool)).toMatch(/Only for a file the person gave you/);
-      expect(description(tool)).toMatch(/read_text or dryRun/);
-    }
+  it("reads before edits and describes targeted preview repairs", () => {
+    expect(description(editWorkbook)).toMatch(/Only for a file the person gave you.*read_text or dryRun/);
+    expect(description(editDeck)).toMatch(/For a file the person gave you.*read_text or dryRun/);
+    expect(description(editDeck)).toMatch(/fit_text_box.*preview_file/);
+    expect(description(editDocument)).toMatch(/For a file the person gave you.*read_text or dryRun/);
+    expect(description(editDocument)).toMatch(/remove_page_break.*preview_file/);
   });
 });

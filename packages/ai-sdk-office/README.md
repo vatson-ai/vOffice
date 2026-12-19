@@ -6,7 +6,7 @@ PowerPoint, Word and CSV files from a typed spec, **read** `.docx`, `.xlsx`,
 an example file, **export** to PDF and **edit** an existing file. Works with
 `generateText`, `streamText` and agents.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 

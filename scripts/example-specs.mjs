@@ -344,7 +344,7 @@ const expensePolicy = {
       items: [
         "Fill in the expense form within 30 days of the purchase",
         { text: "Add the project or customer the cost belongs to", level: 1 },
-        { text: "Attach every receipt", level: 1 },
+        { text: "Attach the receipts required by the table", level: 1 },
         "Send the form to your manager for approval",
         "Finance pays approved claims with the next monthly salary",
       ],

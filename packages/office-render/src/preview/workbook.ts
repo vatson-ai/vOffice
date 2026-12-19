@@ -14,6 +14,13 @@ import { workbookDesignFindings } from "./design";
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 
+async function sheetXml(zip: JSZip, part: string): Promise<string> {
+  const xml = (await zip.file(part)?.async("string")) ?? "";
+  const prefixes = new Set([...xml.matchAll(/\bxmlns:([\w.-]+)="http:\/\/schemas\.openxmlformats\.org\/spreadsheetml\/2006\/main"/g)].map((m) => m[1]));
+  if (!prefixes.size) return xml;
+  return xml.replace(/<(\/?)([\w.-]+):(?=[\w.-]+\b)/g, (tag, closing: string, prefix: string) => prefixes.has(prefix) ? `<${closing}` : tag);
+}
+
 export interface WorkbookCell {
   ref: string;
   row: number;
@@ -51,7 +58,7 @@ export interface WorkbookSheet {
   defaultWidth: number;
   merges: { r0: number; c0: number; r1: number; c1: number }[];
   tables: { name: string; ref: string; columns: number }[];
-  charts: (DeckChart & { refs: string[]; anchor?: { c0: number; r0: number; c1: number; r1: number } })[];
+  charts: (DeckChart & { valueBindings: ChartValueBinding[]; anchor?: { c0: number; r0: number; c1: number; r1: number } })[];
   freeze?: string;
   /** 1-based row -> height in points, where the sheet sets one. */
   heights?: Map<number, number>;
@@ -59,6 +66,28 @@ export interface WorkbookSheet {
   gridlines?: boolean;
   fitToPage: boolean;
   landscape: boolean;
+}
+
+interface ChartValueBinding {
+  ref: string;
+  series: number;
+  points: Map<number, number>;
+}
+
+function chartValueBindings(xml: string): ChartValueBinding[] {
+  return [...xml.matchAll(/<c:ser\b[^>]*>([\s\S]*?)<\/c:ser>/g)].flatMap((series, i) => {
+    const values = /<c:(val|yVal)\b[^>]*>([\s\S]*?)<\/c:\1>/.exec(series[1]!)?.[2];
+    const numericRef = /<c:numRef\b[^>]*>([\s\S]*?)<\/c:numRef>/.exec(values ?? "")?.[1];
+    const ref = /<c:f>([^<]+)<\/c:f>/.exec(numericRef ?? "")?.[1];
+    if (!ref) return [];
+    const cache = /<c:numCache\b[^>]*>([\s\S]*?)<\/c:numCache>/.exec(numericRef ?? "")?.[1];
+    const points = new Map<number, number>();
+    for (const point of (cache ?? "").matchAll(/<c:pt\b[^>]*\bidx="(\d+)"[^>]*>\s*<c:v>([^<]*)<\/c:v>/g)) {
+      const value = Number(point[2]);
+      if (point[2]?.trim() && Number.isFinite(value)) points.set(Number(point[1]), value);
+    }
+    return [{ ref: decodeXml(ref), series: i + 1, points }];
+  });
 }
 
 export interface WorkbookModel {
@@ -95,7 +124,7 @@ async function relsOf(zip: JSZip, part: string): Promise<Map<string, string>> {
 const BUILTIN_FORMATS: Record<number, string> = { 0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 14: "yyyy-mm-dd" };
 
 async function formatsOf(zip: JSZip, fonts: Set<string>): Promise<{ formats: CellFormat[]; basePt: number }> {
-  const xml = (await zip.file("xl/styles.xml")?.async("string")) ?? "";
+  const xml = await sheetXml(zip, "xl/styles.xml");
   const numFmts = new Map<number, string>(Object.entries(BUILTIN_FORMATS).map(([k, v]) => [Number(k), v]));
   for (const m of xml.matchAll(/<numFmt\b[^>]*>/g)) numFmts.set(Number(attr(m[0], "numFmtId")), decodeXml(attr(m[0], "formatCode") ?? ""));
   const fontList = [...(/<fonts\b[^>]*>([\s\S]*?)<\/fonts>/.exec(xml)?.[1] ?? "").matchAll(/<font\b[^>]*?(?:\/>|>([\s\S]*?)<\/font>)/g)].map((m) => {
@@ -145,16 +174,16 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookModel> {
   const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const fonts = new Set<string>();
   const { formats, basePt } = await formatsOf(zip, fonts);
-  const sst = (await zip.file("xl/sharedStrings.xml")?.async("string")) ?? "";
+  const sst = await sheetXml(zip, "xl/sharedStrings.xml");
   const runs = (x: string) => [...x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => decodeXml(m[1]!)).join("");
   const shared = [...sst.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => runs(m[1]!));
-  const book = (await zip.file("xl/workbook.xml")?.async("string")) ?? "";
+  const book = await sheetXml(zip, "xl/workbook.xml");
   const rels = await relsOf(zip, "xl/workbook.xml");
   const sheets: WorkbookSheet[] = [];
   for (const m of book.matchAll(/<sheet\b[^>]*>/g)) {
     const part = rels.get(attr(m[0], "r:id") ?? "");
     if (!part) continue;
-    const xml = (await zip.file(part)?.async("string")) ?? "";
+    const xml = await sheetXml(zip, part);
     const widths = new Map<number, number>();
     for (const c of xml.matchAll(/<col\b[^>]*>/g)) {
       const hidden = /hidden="(1|true)"/.test(c[0]);
@@ -183,7 +212,7 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookModel> {
     const sheetRels = await relsOf(zip, part);
     const tables: WorkbookSheet["tables"] = [];
     for (const t of xml.matchAll(/<tablePart r:id="([^"]+)"/g)) {
-      const tx = (await zip.file(sheetRels.get(t[1]!) ?? "")?.async("string")) ?? "";
+      const tx = await sheetXml(zip, sheetRels.get(t[1]!) ?? "");
       const tag = /<table\b[^>]*>/.exec(tx)?.[0] ?? "";
       tables.push({ name: decodeXml(attr(tag, "displayName") ?? attr(tag, "name") ?? ""), ref: attr(tag, "ref") ?? "", columns: Number(attr(/<tableColumns\b[^>]*>/.exec(tx)?.[0] ?? "", "count") ?? 0) });
     }
@@ -204,7 +233,7 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<WorkbookModel> {
         };
         const from = pos("from");
         const to = /<xdr:to>/.test(anchor[0]) ? pos("to") : { col: from.col + 8, row: from.row + 15 };
-        charts.push({ ...parseChart(cx), refs: [...cx.matchAll(/<c:val>[\s\S]*?<c:f>([^<]*)<\/c:f>/g)].map((x) => decodeXml(x[1]!)), anchor: { c0: from.col, r0: from.row, c1: to.col, r1: to.row } });
+        charts.push({ ...parseChart(cx), valueBindings: chartValueBindings(cx), anchor: { c0: from.col, r0: from.row, c1: to.col, r1: to.row } });
       }
     }
     const heights = new Map<number, number>();
@@ -252,15 +281,19 @@ export function numberChars(value: number, numFmt: string): number {
   return grouped + (decimals ? decimals + 1 : 0) + (section.includes("%") ? 1 : 0) + literal + (value < 0 ? 2 : 0) + 1;
 }
 
-/** Cells a chart series reads ("'Cash flow'!$C$2:$C$7"), when on this workbook. */
-function rangeCells(model: WorkbookModel, ref: string): WorkbookCell[] {
-  const m = /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(ref);
-  if (!m) return [];
-  const sheet = model.sheets.find((s) => s.name === (m[1]?.replace(/''/g, "'") ?? m[2]));
-  if (!sheet) return [];
-  const [c0, r0] = [colOf(m[3]!), Number(m[4])];
-  const [c1, r1] = m[5] ? [colOf(m[5]), Number(m[6])] : [c0, r0];
-  return sheet.cells.filter((c) => c.col >= c0 && c.col <= c1 && c.row >= r0 && c.row <= r1);
+function chartSource(model: WorkbookModel, ref: string) {
+  if (ref.startsWith("#REF!") || ref.endsWith("!#REF!")) return "broken" as const;
+  const m = /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?$/i.exec(ref);
+  if (!m) return undefined;
+  const name = (m[1]?.replace(/''/g, "'") ?? m[2]!).toLowerCase();
+  if (/[\[\]:]/.test(name)) return undefined;
+  const sheet = model.sheets.find((s) => s.name.toLowerCase() === name);
+  if (!sheet) return "broken" as const;
+  const [c0, r0] = [colOf(m[3]!.toUpperCase()), Number(m[4])];
+  const [c1, r1] = m[5] ? [colOf(m[5].toUpperCase()), Number(m[6])] : [c0, r0];
+  if (c1 < c0 || r1 < r0 || c1 > 16_384 || r1 > 1_048_576 || (c0 !== c1 && r0 !== r1)) return undefined;
+  const cells = sheet.cells.filter((c) => c.col >= c0 && c.col <= c1 && c.row >= r0 && c.row <= r1);
+  return { cells, pointIndex: (cell: WorkbookCell) => cell.row - r0 + cell.col - c0 };
 }
 
 /** The level 1 findings of a workbook. */
@@ -309,17 +342,51 @@ export async function checkWorkbook(model: WorkbookModel, bytes: Uint8Array): Pr
         add("chart-empty", "error", where, "The chart has no series.", "Give the chart a series that reads a range of numbers in the spec.");
         continue;
       }
+      let checked = 0;
+      let pending = false;
+      let different = false;
+      let numeric = false;
+      let nonzero = false;
+      for (const binding of chart.valueBindings) {
+        const source = chartSource(model, binding.ref);
+        if (source === "broken") {
+          add("chart-binding-broken", "error", where, `Series ${binding.series} refers to a missing worksheet or cell range (${binding.ref}).`, "Point the chart series at an existing worksheet range.");
+          continue;
+        }
+        if (!source) continue;
+        checked++;
+        let missing = 0;
+        let stale = 0;
+        let sourceNonzero = false;
+        let first = "";
+        for (const cell of source.cells) {
+          if (cell.formula !== undefined && !cell.cached) pending = true;
+          if (cell.kind !== "number" || !cell.text.trim()) continue;
+          const value = Number(cell.text);
+          if (!Number.isFinite(value)) continue;
+          numeric = true;
+          nonzero ||= value !== 0;
+          sourceNonzero ||= value !== 0;
+          const point = binding.points.get(source.pointIndex(cell));
+          if (point === undefined) missing++;
+          else if (Math.abs(value - point) > 8 * Number.EPSILON * Math.max(Math.abs(value), Math.abs(point))) stale++;
+          else continue;
+          first ||= `${cell.ref} has ${cell.text}, chart cache ${point === undefined ? "has no point" : `has ${point}`}`;
+        }
+        if ((!missing && !stale) || (!binding.points.size && !sourceNonzero)) continue;
+        different = true;
+        add("chart-cache-mismatch", "warning", where, `Series ${binding.series} (${binding.ref}) differs from the saved worksheet values: ${stale} stale and ${missing} missing chart points. First difference: ${first}.`, "Recalculate and save a copy with refreshed chart data, then preview the saved copy.");
+      }
       if (values.length) {
-        if (values.every((v) => v === 0)) {
+        if (!different && !nonzero && !pending && values.every((v) => v === 0)) {
           if (hasPlaceholders) waiting();
           else add("chart-empty", "warning", where, "The chart shows only zeros.", "Check the cells the chart reads.");
         }
         continue;
       }
-      const cells = chart.refs.flatMap((r) => rangeCells(model, r));
-      if (cells.some((c) => c.formula && !c.cached)) continue;
-      if (!cells.some((c) => c.kind === "number") && hasPlaceholders) waiting();
-      else if (!cells.some((c) => c.kind === "number")) add("chart-empty", "error", where, "The chart reads cells that hold no numbers.", "Point the chart at the cells with the figures, or leave the chart out until there is data.");
+      if (numeric || pending) continue;
+      if (hasPlaceholders && checked) waiting();
+      else if (checked === chart.valueBindings.length) add("chart-empty", "error", where, "The chart has no numeric values in its saved points or readable source cells.", "Point the chart at the cells with the figures, or leave the chart out until there is data.");
     }
   }
   return out;

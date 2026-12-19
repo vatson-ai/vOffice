@@ -11,7 +11,7 @@ wrappers are hosts:
 - [`@vatsonai/office-mcp`](https://github.com/vatson-ai/vOffice/tree/main/packages/office-mcp#readme) (MCP server)
 - [`@vatsonai/ai-sdk-office`](https://github.com/vatson-ai/vOffice/tree/main/packages/ai-sdk-office#readme) (AI SDK tools)
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 Node 22 or newer. Most apps want one of the wrappers; use this package to
 write another one.
 

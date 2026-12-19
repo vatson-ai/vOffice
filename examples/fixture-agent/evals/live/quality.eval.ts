@@ -3,6 +3,7 @@ import { defineEval } from "eve/evals";
 import { BRIEFS } from "../quality/briefs";
 import { checkBrief, formatReport } from "../quality/checks";
 import { checkResults } from "../quality/results";
+import { gradeCapturedFile } from "../quality/saved-file";
 
 // Live fact checks, run locally with FIXTURE_MODEL set
 // (`pnpm eval:quality`). Excluded from CI. Each brief gives every figure,
@@ -20,6 +21,10 @@ export default BRIEFS.map((brief) =>
     timeoutMs: 600_000,
     async test(t) {
       t.log(`brief=${brief.id}`);
+      if (t.target.kind !== "local") {
+        t.score({ score: 0, message: "Saved-file grading requires a local fixture-agent eval target." }).label("savedFile").gate();
+        return;
+      }
       let turn = await t.send(brief.prompt);
       t.succeeded();
       const okCall = (c: (typeof turn.toolCalls)[number]) => c.name === brief.tool && (c.output as { ok?: boolean } | undefined)?.ok === true;
@@ -35,6 +40,10 @@ export default BRIEFS.map((brief) =>
       const last = made.at(-1);
       t.score(last ? 1 : 0).label("file").gate();
       if (!last) return;
+      const saved = await gradeCapturedFile(brief, turn.sessionId, last);
+      t.score({ score: saved.items.length === 0 ? 1 : 0, message: saved.items.join("; "), metadata: { ...saved } })
+        .label("savedFile")
+        .gate();
       const input = last.input as Record<string, unknown>;
       const report = checkBrief(brief, input);
       const results = await checkResults(brief, input);

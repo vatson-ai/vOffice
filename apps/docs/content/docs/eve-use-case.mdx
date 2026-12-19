@@ -1,0 +1,81 @@
+---
+title: Build a sales review with eve
+description: Turn an attached sales CSV into an Excel analysis, a PowerPoint review and a Word summary with vOffice.
+---
+
+Use vOffice in an existing eve agent to turn one sales export into three editable files. The agent reads the attachment, builds the files in its sandbox and returns their paths. This is a walkthrough to run with your own agent, not a recorded model run.
+
+## 1. Mount vOffice
+
+Use Node 24 and an eve 1.x project with a configured model. Install the extension:
+
+```bash
+npm i @vatsonai/eve-office
+```
+
+Add `agent/extensions/office.ts`:
+
+```ts
+import office from "@vatsonai/eve-office";
+
+export default office({ locale: "en-US" });
+```
+
+The filename gives the tools their `office__` prefix. The extension includes the `office-files` skill. For registry installation and all options, see [Getting started](/docs/getting-started#eve).
+
+## 2. Attach a small sales export
+
+Save this synthetic data as `sales.csv`, then attach it through your agent's channel:
+
+```csv
+month,product,units,unit_price_usd
+2026-07,Subscriptions,80,50
+2026-07,Services,10,200
+2026-08,Subscriptions,100,50
+2026-08,Services,12,200
+2026-09,Subscriptions,120,50
+2026-09,Services,15,200
+```
+
+## 3. Ask for the review
+
+Send this prompt to the agent:
+
+```text
+Read the attached sales.csv. Use only its data.
+
+Create sales-analysis.xlsx with the original rows, a revenue formula
+for each row (units × unit price), monthly totals and a revenue chart.
+Keep inputs separate from formulas. Use US dollar formats.
+
+Create sales-review.pptx with three slides: the quarter summary,
+a monthly revenue chart and questions for the next review.
+Do not invent causes, forecasts or targets.
+
+Create sales-summary.docx with the key figures, the source filename,
+what changed and questions we cannot answer from this data.
+
+Check every file with the office preview tool. Fix findings that you
+can fix. Return the three file paths and state any remaining limits.
+Do not send the files to anyone.
+```
+
+## 4. Check the result
+
+The agent can use `office__read_text`, `office__create_workbook`, `office__create_deck`, `office__create_document` and `office__preview_file`. It may repeat a tool call to fix findings; this is not a fixed sequence.
+
+| Expected file | What to check |
+|---|---|
+| `office/sales-analysis.xlsx` | Six source rows, live revenue formulas, monthly totals and a chart |
+| `office/sales-review.pptx` | Three editable slides; figures match the workbook |
+| `office/sales-summary.docx` | Source named, figures match, unknown causes kept as questions |
+
+For this sample, July revenue is **$6,000**, August is **$7,400**, September is **$9,000**, and the quarter total is **$22,400**. These values come from the six rows above. Check them before sharing the files.
+
+Each create result includes the sandbox path plus `file: { path, filename, mediaType, size }`. Whether the user sees a downloadable attachment depends on the channel's file handling. A path in the tool result alone does not publish the file.
+
+## What the agent can check
+
+Without LibreOffice, the tools still create the files, calculate workbook results with IronCalc and inspect their structure. LibreOffice and Poppler add rendered pages and broader PDF support in the sandbox. A preview finding is not a guarantee of visual quality or factual accuracy. Open the files and review the figures before sharing them.
+
+For a PDF copy, ask the agent to call `office__export_pdf` after the files pass review. Word and Excel PDF exports need LibreOffice. See [Previews](/docs/previews) for the available checks and limits.

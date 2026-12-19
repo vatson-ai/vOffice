@@ -4,7 +4,7 @@ Render, recalculate and validate Office files (`.docx`, `.xlsx`, `.pptx`)
 with headless LibreOffice and Poppler. Bytes in; PNGs, a PDF, recalculated
 bytes and findings out. Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 

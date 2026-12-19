@@ -1,5 +1,13 @@
 # @vatsonai/office-style
 
+## 0.3.2
+
+### Patch Changes
+
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- Updated dependencies
+  - @vatsonai/office-read@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

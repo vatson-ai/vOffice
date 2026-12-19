@@ -1,5 +1,18 @@
 # @vatsonai/ai-sdk-office
 
+## 0.3.2
+
+### Patch Changes
+
+- Name the product vOffice in the package READMEs. Package names, imports and repository links stay the same.
+- Updated dependencies [aff312d]
+- Updated dependencies [aff312d]
+- Updated dependencies [aff312d]
+- Updated dependencies [93dbc1e]
+- Updated dependencies
+- Updated dependencies [f292609]
+  - @vatsonai/office-tools@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

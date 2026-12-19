@@ -277,13 +277,17 @@ const EXPENSE_POLICY: DocumentSpecInput = {
       style: "number",
       items: [
         "Submit each claim within 30 days of the expense.",
-        "Attach a receipt for every item over 25 EUR.",
+        "Attach a receipt or invoice for every item over 25 EUR.",
         "Alcohol is not refunded.",
         "Book travel in economy class.",
       ],
     },
     { kind: "heading", level: 2, text: "What to attach" },
-    { kind: "list", style: "bullet", items: ["The receipt or invoice", "The project or customer the cost belongs to", "The names of guests, for a business meal"] },
+    {
+      kind: "list",
+      style: "bullet",
+      items: ["A receipt or invoice for each item over 25 EUR", "The project or customer the cost belongs to", "The names of guests, for a business meal"],
+    },
     { kind: "heading", level: 1, text: "Approval limits" },
     {
       kind: "table",

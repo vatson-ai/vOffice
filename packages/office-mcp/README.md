@@ -7,7 +7,7 @@ style of an example file, **export** to PDF and **edit** an existing file.
 stdio and Streamable HTTP. MCP protocol 2026-07-28 and the 2025-era versions.
 Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Run
 

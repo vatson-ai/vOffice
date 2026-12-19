@@ -11,7 +11,7 @@ import { githubUrl, npmUrl } from "@/lib/shared";
 const DESK = [
   { src: "/media/samples/q3-update-3.png", w: 1600, h: 900, tab: "q3-update.pptx", alt: "A deck slide titled Service revenue passed bike sales in September, with a native column chart of two series and two key figures", className: "vo-page-deck" },
   { src: "/media/samples/cash-flow-1.png", w: 1345, h: 964, tab: "cash-flow.xlsx", alt: "A cash flow workbook with input cells, monthly formulas, totals and a column chart of closing cash", className: "vo-page-sheet" },
-  { src: "/media/samples/expense-policy-1.png", w: 1051, h: 1307, tab: "expense-policy.docx", alt: "An expense policy document with headings, a table of spending limits and a numbered list", className: "vo-page-doc" },
+  { src: "/media/samples/expense-policy-1.png", w: 1051, h: 1274, tab: "expense-policy.docx", alt: "An expense policy document with headings, a table of spending limits and a numbered list", className: "vo-page-doc" },
 ];
 
 const STATIONS = [
@@ -46,6 +46,13 @@ const GALLERY = [
 ];
 
 const PATHS = [
+  {
+    name: "eve extension",
+    pkg: "@vatsonai/eve-office",
+    body: "Turn a sales CSV into an Excel analysis, a PowerPoint review and a Word summary in your agent's sandbox.",
+    code: 'import office from "@vatsonai/eve-office";\n\nexport default office({ locale: "en-US" });',
+    href: "/docs/eve-use-case",
+  },
   {
     name: "AI SDK tools",
     pkg: "@vatsonai/ai-sdk-office",
@@ -106,7 +113,7 @@ export default function HomePage() {
         <div className="vo-hero-copy">
           <h1>Real Office files, made by your agent.</h1>
           <p className="vo-lede">
-            Word, Excel, PowerPoint and CSV for AI agents. The model writes a typed spec. Vatson Office checks it and builds the
+            Word, Excel, PowerPoint and CSV for AI agents. The model writes a typed spec. vOffice checks it and builds the
             file: live formulas, native charts, real heading styles. Attachments go the other way, as text.
           </p>
           <InstallSwitcher />
@@ -244,7 +251,7 @@ Travel | 12000 | 7300 | -4700 | -39.2% | Check
       {/* Install paths */}
       <section className="vo-wrap vo-section" aria-labelledby="paths">
         <header className="vo-section-head">
-          <h2 id="paths">Three ways in, one engine.</h2>
+          <h2 id="paths">Four ways in, one engine.</h2>
           <p>The same eleven tools, schemas and findings in every host. Pick the one your agent already speaks.</p>
         </header>
         <div className="vo-paths">
@@ -314,7 +321,7 @@ Travel | 12000 | 7300 | -4700 | -39.2% | Check
       </section>
 
       <footer className="vo-wrap vo-footer">
-        <span>Vatson Office</span>
+        <span>vOffice</span>
         <nav aria-label="Footer">
           <Link href="/docs">Docs</Link>
           <Link href="/docs/changelog">Changelog</Link>

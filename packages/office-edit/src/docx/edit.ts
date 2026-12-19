@@ -5,7 +5,7 @@ import { findAll, paragraphText, replaceInParagraph, unmarkPlaceholder, WORD, wo
 import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../result";
 import { applySplices, descendants, kid, parseXml, path, startTag, type Splice, type XmlNode } from "../xml";
 import { blocksXml, documentLang, listOf, textWidth, type BlockContext } from "./blocks";
-import { findBlock, outline, readBody, sectionRange, type Body } from "./model";
+import { findBlock, isStandalonePageBreak, outline, pageBreakCandidates, readBody, sectionRange, type Body } from "./model";
 import { addComment, addTableRow } from "./more";
 
 // Document edits: find paragraphs by heading, text or number; replace text
@@ -265,6 +265,16 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
           pkg.write(doc, applySplices(b.xml, deleteBlock(b.xml, b.blocks[i]!, track)));
           return `deleted ${b.blocks[i]!.kind === "tbl" ? "table" : "paragraph"} ${q(b.blocks[i]!.text)}${track ? " as tracked change" : ""}`;
         }
+        case "remove_page_break": {
+          if (track) throw new EditError("remove_page_break requires a plan without track");
+          const b = readBody(pkg, doc);
+          const { node } = b.blocks[findBlock(b, { index: op.paragraph, occurrence: 1 })]!;
+          if (!isStandalonePageBreak(b.xml, node)) {
+            throw new EditError(`Paragraph ${op.paragraph} must contain only a standalone manual page break`, pageBreakCandidates(b).paragraphs.map((index) => `paragraph ${index}`));
+          }
+          pkg.write(doc, applySplices(b.xml, [{ start: node.start, end: node.end, text: "" }]));
+          return `removed the standalone manual page break at paragraph ${op.paragraph}`;
+        }
         case "add_table_row":
           return addTableRow(pkg, doc, op, documentLang(pkg, doc), track);
         case "add_comment": {
@@ -314,4 +324,9 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
 export function outlineDocument(bytes: Uint8Array): string[] {
   const pkg = new OfficePackage(bytes);
   return outline(readBody(pkg, pkg.mainPart()));
+}
+
+export function documentPageBreakCandidates(bytes: Uint8Array): { paragraphs: number[]; omitted: number } {
+  const pkg = new OfficePackage(bytes);
+  return pageBreakCandidates(readBody(pkg, pkg.mainPart()));
 }

@@ -5,7 +5,7 @@ An [eve](https://www.npmjs.com/package/eve) extension that lets an agent
 **read** `.docx`, `.xlsx`, `.pptx` and `.csv` files (for example attachments)
 as text.
 
-Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
+Part of [vOffice](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install and mount
 

@@ -62,9 +62,11 @@ export {
   PREVIEW_DEFAULTS,
   type PreviewFinding,
   type PreviewImage,
+  type PreviewImageCoverage,
   type PreviewKind,
   type PreviewLevel,
   type PreviewOptions,
+  type PreviewPrintCoverage,
   type PreviewResult,
   type PreviewRunner,
 } from "./preview/types";

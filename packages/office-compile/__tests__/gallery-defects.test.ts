@@ -222,9 +222,11 @@ describe("document tables", () => {
     // A4 less two 1 in margins = 9026 twips, all of it used.
     expect(grid.reduce((a, b) => a + b, 0)).toBe(9026);
     expect(grid[0]!).toBeGreaterThan(grid[1]! + grid[2]!);
-    // Cell padding is 200 twips; the widest owner and date fit inside their column at 11 pt.
-    expect(grid[1]! - 200).toBeGreaterThan(textWidth("Lena Novak", 11) * 1440);
-    expect(grid[2]! - 200).toBeGreaterThan(textWidth("15 Dec 2026", 11) * 1440);
+    // The widest owner and date fit inside their column after subtracting the cell padding.
+    expect(grid[1]! - 280).toBeGreaterThan(textWidth("Lena Novak", 11) * 1440);
+    expect(grid[2]! - 280).toBeGreaterThan(textWidth("15 Dec 2026", 11) * 1440);
+    expect(tbl).toContain('<w:left w:type="dxa" w:w="140"/>');
+    expect(tbl).toContain('<w:sz w:val="22"/>');
     expect(tbl).toContain('<w:tblLayout w:type="fixed"/>');
     // Each cell states its own width (Word reads it before the grid).
     expect(tbl).toContain(`<w:tcW w:type="dxa" w:w="${grid[0]}"/>`);
@@ -261,6 +263,44 @@ describe("document tables", () => {
     for (let t = 1; t <= 6; t++) {
       const on = new Set(pages.flatMap((p, i) => (p.words.some((w) => w.text.startsWith(`t${t}r`)) ? [i] : [])));
       expect(on.size, `table ${t} spans pages ${[...on].join(", ")}`).toBe(1);
+    }
+  });
+
+  it("allows a row taller than the page to split while keeping ordinary rows intact", async () => {
+    const { xml } = await documentXml({
+      title: "Inspection",
+      blocks: [{ kind: "table", columns: ["Entry", "Record"], widths: [15, 85], rows: [
+        ["Tall", Array.from({ length: 65 }, (_, i) => `Check ${i + 1}`).join("\n")],
+        ["Short", "Verified"],
+      ] }],
+    });
+    const rows = [...xml.matchAll(/<w:tr>[\s\S]*?<\/w:tr>/g)].map((match) => match[0]);
+    expect(rows.map((row) => row.includes("<w:cantSplit/>"))).toEqual([true, false, true]);
+    expect(rows[0]).not.toContain("<w:keepNext/>");
+    expect(rows[1]).toContain("Check 65");
+  });
+
+  withLibreOffice("repeats the header and keeps the heading, records and caption attached in the LibreOffice render", async () => {
+    const records = Array.from({ length: 38 }, (_, i) => [`Record${i + 1}`, `Start${i + 1}\nReview and sign this inspection record.\nEnd${i + 1}`]);
+    const { bytes } = await documentXml({ title: "Inspection", blocks: [
+      { kind: "heading", level: 1, text: "Register" },
+      { kind: "table", columns: ["Entry", "Details"], rows: records, caption: "Caption marker" },
+      { kind: "heading", level: 1, text: "Handover" },
+      { kind: "list", style: "number", items: ["File the signed register."] },
+    ] });
+    const { pdf } = await renderToPngs(bytes, "docx", { tools: tools!, dpi: 30 });
+    const pages = (await pdfWords(pdf, tools!)).map((page) => page.words.map((word) => word.text));
+    const tablePages = pages.filter((words) => words.some((word) => /^Record\d+$/.test(word)));
+    expect(tablePages.length).toBeGreaterThan(1);
+    expect(tablePages.every((words) => words.includes("Entry") && words.includes("Details"))).toBe(true);
+    expect(pages.find((words) => words.includes("Register"))).toContain("Record1");
+    expect(pages.find((words) => words.includes("Caption"))).toContain("Record38");
+    expect(pages.find((words) => words.includes("Handover"))).toContain("1.");
+    for (const [i, [record]] of records.entries()) {
+      const containing = pages.filter((words) => words.includes(record!));
+      expect(containing).toHaveLength(1);
+      expect(containing[0]).toContain(`Start${i + 1}`);
+      expect(containing[0]).toContain(`End${i + 1}`);
     }
   });
 });

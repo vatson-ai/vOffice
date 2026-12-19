@@ -6,8 +6,9 @@ import { previewDeck, type DeckModel } from "./deck";
 import { previewDocument } from "./document";
 import { drawDeck } from "./draw";
 import { MEASURED_IDS, renderedFindings, renderInRunner } from "./rendered";
-import { PREVIEW_DEFAULTS, type PreviewFinding, type PreviewKind, type PreviewOptions, type PreviewResult, type PreviewRunner } from "./types";
+import { PREVIEW_DEFAULTS, type PreviewFinding, type PreviewImageCoverage, type PreviewKind, type PreviewOptions, type PreviewResult, type PreviewRunner } from "./types";
 import { previewWorkbook, type WorkbookModel } from "./workbook";
+import { measurePrint, printOutline } from "./print";
 import { documentSvgs, rasterisePages, sheetSvg } from "./draw-sheets";
 import type { DocModel } from "./document";
 import JSZip from "jszip";
@@ -34,6 +35,8 @@ export const LAYOUT_ONLY_IDS: ReadonlySet<string> = new Set([
   "table-no-total",
   "money-no-currency",
   "font-unknown",
+  "print-columns-split",
+  "chart-split",
 ]);
 
 /** "given" when the package names the program that saved it in docProps/app.xml; the create tools leave that out. */
@@ -74,10 +77,25 @@ export function parsePages(pages: string | undefined, count: number, max: number
     if (!m) continue;
     const a = Number(m[1]);
     const b = m[2] ? Number(m[2]) : a;
-    for (let p = Math.min(a, b); p <= Math.max(a, b) && out.size < max; p++) if (p >= 1 && p <= count) out.add(p);
+    const end = Math.min(count, Math.max(a, b));
+    for (let p = Math.max(1, Math.min(a, b)); p <= end && out.size < max; p++) out.add(p);
   }
   if (!out.size) for (let p = 1; p <= Math.min(count, max); p++) out.add(p);
   return [...out].slice(0, max);
+}
+
+function imageCoverage(unit: PreviewImageCoverage["unit"], total: number, level: PreviewResult["level"], pages: readonly { page: number }[], batchSize: number): PreviewImageCoverage {
+  const returned = new Set(pages.map(({ page }) => page));
+  const omitted = total - returned.size;
+  const basis = level === 2 ? "libreoffice" : level === 1.5 || unit === "page" ? "approximate" : "file";
+  if (!returned.size || !omitted) return { unit, total, basis, omitted };
+  const firstReturned = Math.min(...returned);
+  let first = firstReturned;
+  while (returned.has(first)) first++;
+  if (first > total) return { unit, total, basis, omitted };
+  let last = first;
+  while (last < total && last - first + 1 < batchSize && !returned.has(last + 1)) last++;
+  return { unit, total, basis, omitted, nextPages: first === last ? String(first) : `${first}-${last}` };
 }
 
 const SEVERITY = { error: 0, warning: 1, info: 2 } as const;
@@ -146,6 +164,9 @@ export async function previewFile(bytes: Uint8Array, opts: PreviewOptions = {}):
   let imagesOut: PreviewResult["images"] | undefined;
   let count = draft.count;
   let outline = draft.outline;
+  let renderedCount: number | undefined;
+  let drawnPageCount: number | undefined;
+  let printCoverage: PreviewResult["printCoverage"];
 
   if (opts.runner) {
     t = Date.now();
@@ -161,7 +182,23 @@ export async function previewFile(bytes: Uint8Array, opts: PreviewOptions = {}):
     if (typeof rendered === "string") levelNote = rendered;
     else {
       level = 2;
-      level2 = await renderedFindings(kind, bytes, rendered.pages, deck);
+      renderedCount = rendered.pages.length;
+      if (kind === "pptx" && renderedCount !== draft.count) {
+        levelNote = `LibreOffice exported ${renderedCount} PDF pages for ${draft.count} slides; slide findings use file estimates`;
+      } else {
+        level2 = await renderedFindings(kind, bytes, rendered.pages, deck);
+      }
+      if (kind === "xlsx" && book) {
+        t = Date.now();
+        const print = await measurePrint(bytes, book, opts.runner, rendered.pages.length, opts.timeoutMs ?? PREVIEW_DEFAULTS.timeoutMs);
+        timings.print = Date.now() - t;
+        if (typeof print === "string") levelNote = print;
+        else {
+          level2 = [...(level2 ?? []), ...print.findings];
+          printCoverage = print.coverage;
+          outline = printOutline(outline, book, print.coverage);
+        }
+      }
       images = rendered.images;
       if (kind === "docx") {
         outline = [`LibreOffice render: ${rendered.pages.length} page${rendered.pages.length === 1 ? "" : "s"} (the level 1 estimate said ${draft.count}); the page outline below is the estimate.`, ...draft.outline.slice(1)];
@@ -202,6 +239,7 @@ export async function previewFile(bytes: Uint8Array, opts: PreviewOptions = {}):
   if (level === 1 && kind === "docx" && doc && opts.images && opts.draw !== false) {
     t = Date.now();
     const svgs = documentSvgs(doc);
+    drawnPageCount = svgs.length;
     const wanted = parsePages(opts.pages, svgs.length, maxImages);
     const images = await rasterisePages(
       wanted.map((p) => ({ page: p, svg: svgs[p - 1]!, aspect: doc!.pageH / doc!.pageW })),
@@ -216,8 +254,14 @@ export async function previewFile(bytes: Uint8Array, opts: PreviewOptions = {}):
     }
   }
   if (imagesOut) images = imagesOut;
+  const coverage = kind === "xlsx" ? {} : {
+    imageCoverage: imageCoverage(
+      kind === "pptx" && (renderedCount === undefined || renderedCount === count) ? "slide" : "page",
+      renderedCount ?? drawnPageCount ?? count, level, images, maxImages,
+    ),
+  };
   const origin = await fileOrigin(bytes);
-  return { kind, level, ...(levelNote ? { levelNote } : {}), count, origin, outline, findings: forOrigin(mergePreviewFindings(kind, draft.findings, level2), origin), images, timings };
+  return { kind, level, ...(levelNote ? { levelNote } : {}), count, origin, outline, findings: forOrigin(mergePreviewFindings(kind, draft.findings, level2), origin), images, ...coverage, ...(printCoverage ? { printCoverage } : {}), timings };
 }
 
 /** A runner on this machine (`sh`, local files), for use outside an eve sandbox. */
