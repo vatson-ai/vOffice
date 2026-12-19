@@ -148,7 +148,7 @@ jobs:
       - name: Scorecard
         run: |
           mkdir -p scorecard-artifacts
-          node evals/scorecard/run.ts --out scorecard-artifacts/briefs.md --pngs scorecard-artifacts/briefs --files scorecard-artifacts/briefs
+          node evals/scorecard/run.ts --baseline evals/scorecard/baseline.json --out scorecard-artifacts/briefs.md --pngs scorecard-artifacts/briefs --files scorecard-artifacts/briefs
       - name: Check expected seeded findings
         run: |
           set +e

@@ -103,7 +103,7 @@ one command. Run it before you open a pull request. CI runs all of these:
 | `ci-ok` (`ci.yml`) | passes when `check`, `render`, `scorecard` and `docs` passed; the one check branch protection requires. The rows after `docs` are separate checks it does not wait for | every push to main and every pull request |
 | `check (22)`, `check (24)` (`ci.yml`) | the repository checks above and `check:code`; on Node 24 build, typecheck, lint, tests and `pack:check` for every package, a typecheck of the example agents and the README examples, and the scenario tests; on Node 22 the same for the engine packages (`packages/office-*`) only | every push to main and every pull request |
 | `render` (`ci.yml`) | the tests with LibreOffice and Poppler, OOXML schema checks, fuzzing and perf budgets | every push to main and every pull request |
-| `scorecard` (`ci.yml`) | the office file scorecard: passes on the briefs, fails on seeded defects | every push to main and every pull request |
+| `scorecard` (`ci.yml`) | the office file scorecard: passes on the briefs, finds the seeded defects, and no brief is worse than `evals/scorecard/baseline.json` | every push to main and every pull request |
 | `docs` (`ci.yml`) | the docs site: generated pages up to date, typecheck, `next build` | every push to main and every pull request |
 | `analyze` (`codeql.yml`) | CodeQL code scanning for TypeScript, JavaScript and the workflows | public repository: push to main, pull requests, weekly |
 | `dependency-review` | fails a pull request that adds a dependency with a high or critical advisory | public repository: pull requests |

@@ -1,0 +1,74 @@
+{
+  "en-cash-plan": {
+    "formulas": 60,
+    "charts": 1,
+    "words": 56,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 2
+  },
+  "en-budget": {
+    "formulas": 18,
+    "charts": 1,
+    "words": 33,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 1
+  },
+  "en-sales-deck": {
+    "charts": 1,
+    "words": 98,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 6
+  },
+  "en-board-deck": {
+    "charts": 1,
+    "words": 70,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 5
+  },
+  "en-policy": {
+    "charts": 0,
+    "headings": 4,
+    "listItems": 7,
+    "words": 105,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 1
+  },
+  "en-minutes": {
+    "charts": 0,
+    "headings": 3,
+    "listItems": 3,
+    "words": 66,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 1
+  },
+  "cs-sales-deck": {
+    "charts": 1,
+    "words": 63,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 5
+  },
+  "pl-receivables": {
+    "formulas": 9,
+    "charts": 1,
+    "words": 41,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 1
+  },
+  "hu-policy": {
+    "charts": 0,
+    "headings": 4,
+    "listItems": 7,
+    "words": 75,
+    "weakProse": 0,
+    "sparsePages": 0,
+    "pages": 1
+  }
+}
