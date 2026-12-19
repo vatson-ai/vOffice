@@ -81,7 +81,7 @@
     "@types/node": "^24.0.0",
     "@vatsonai/office-render": "workspace:^",
     "ai": "catalog:",
-    "eve": "1.0.0",
+    "eve": "1.11.0",
     "jszip": "3.10.2",
     "typescript": "catalog:",
     "vitest": "catalog:"

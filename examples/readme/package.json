@@ -19,7 +19,7 @@
     "@vatsonai/office-read": "workspace:*",
     "@vatsonai/office-spec": "workspace:*",
     "ai": "catalog:",
-    "eve": "1.16.0",
+    "eve": "1.11.0",
     "zod": "catalog:"
   },
   "devDependencies": {
