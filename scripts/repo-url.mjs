@@ -9,14 +9,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const REPO_URL = "https://github.com/vatson-ai/agent-office";
+export const REPO_URL = "https://github.com/vatson-ai/vOffice";
 
 /** `owner/name` of the repository. */
 export const REPO_SLUG = REPO_URL.replace("https://github.com/", "");
 
 /** Earlier and later slugs of this project, owner/name, swept to REPO_URL (built from parts so the name check does not match them). */
 const OWNER = ["clau" + "sis-ai", "vat" + "sonai", "vat" + "son-ai"];
-const SLUGS = new RegExp(`github\\.com/((?:${OWNER[0]}|${OWNER[1]})/agent-office|${OWNER[0]}/(?:eve|${"vat" + "son"})-office)(?=[/#.")\\s\`',;:\\]]|$)`, "g");
+const SLUGS = new RegExp(`github\\.com/((?:${OWNER[0]}|${OWNER[1]}|${OWNER[2]})/agent-office|${OWNER[0]}/(?:eve|${"vat" + "son"})-office)(?=[/#.")\\s\`',;:\\]]|$)`, "g");
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 

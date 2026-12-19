@@ -1,12 +1,12 @@
 # Repository settings
 
-Settings for the public repository `github.com/vatson-ai/agent-office` and the npm
+Settings for the public repository `github.com/vatson-ai/vOffice` and the npm
 packages. Nothing here is applied by code; a maintainer sets it by hand once.
 
 ## GitHub repository
 
 - **Description:** Word, Excel, PowerPoint and CSV files for AI agents, and reading them back as text.
-- **Homepage:** `https://github.com/vatson-ai/agent-office#readme` until a project page exists.
+- **Homepage:** `https://github.com/vatson-ai/vOffice#readme` until a project page exists.
 - **Topics:** `eve`, `eve-extension`, `ai-agents`, `llm`, `docx`, `xlsx`,
   `pptx`, `csv`, `office`, `excel`, `powerpoint`, `word`, `typescript`,
   `mcp`.
@@ -29,7 +29,7 @@ packages. Nothing here is applied by code; a maintainer sets it by hand once.
   | Repository | Required checks |
   |---|---|
   | the private development repository | `ci-ok` |
-  | the public repository `github.com/vatson-ai/agent-office` | `ci-ok`, `dependency-review`, `analyze (javascript-typescript)`, `analyze (actions)` |
+  | the public repository `github.com/vatson-ai/vOffice` | `ci-ok`, `dependency-review`, `analyze (javascript-typescript)`, `analyze (actions)` |
 
   `ci-ok` (from `ci.yml`) passes only when every CI job passed (`check (22)`,
   `check (24)`, `render`, `scorecard`, `docs`), so a new or renamed CI job
@@ -43,14 +43,14 @@ packages. Nothing here is applied by code; a maintainer sets it by hand once.
 
 ## One-time steps for the maintainer
 
-1. **Create the repository** github.com/vatson-ai/agent-office (organisation
+1. **Create the repository** github.com/vatson-ai/vOffice (organisation
    display name "vatson.ai"), public, without a README (the repository has
    one). Push `main`.
 2. **Create the npm organisation** for the `@vatsonai/` scope and add the
    maintainers. The packages publish as public (`publishConfig.access`).
 3. **Publishing:** set up npm trusted publishing for each of the ten
    packages (package settings on npmjs.com, "Trusted publisher": GitHub
-   Actions, repository github.com/vatson-ai/agent-office, workflow `release.yml`). Trusted
+   Actions, repository github.com/vatson-ai/vOffice, workflow `release.yml`). Trusted
    publishing needs each package to exist on npm, so for the very first
    release either publish once by hand from a clean checkout
    (`pnpm build && pnpm changeset publish`), or add an npm automation token

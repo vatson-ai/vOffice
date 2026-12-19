@@ -5,7 +5,7 @@ An [eve](https://www.npmjs.com/package/eve) extension that lets an agent
 **read** `.docx`, `.xlsx`, `.pptx` and `.csv` files (for example attachments)
 as text.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install and mount
 
@@ -59,7 +59,7 @@ inside. The result then also lists writing-style findings (rules `Y1` to
 words to avoid) against the template's text. The skill tells the model to call
 `extract_style` first when the person gives an example file.
 
-The spec schemas are the ones in [`@vatsonai/office-spec`](https://github.com/vatson-ai/agent-office/tree/main/packages/office-spec);
+The spec schemas are the ones in [`@vatsonai/office-spec`](https://github.com/vatson-ai/vOffice/tree/main/packages/office-spec);
 the model receives them as the tools' JSON Schema. A spec that fails its checks
 makes no file: the tool returns an error result that lists what to fix, and
 the model can call again.
@@ -68,7 +68,7 @@ the model can call again.
 made: spec warnings, formula errors (when LibreOffice recalculated the
 workbook), text that does not fit a slide, and design-rule hints such as a
 typed number where a formula belongs. Each names the spec path and, where one
-applies, the rule id from the [design rules](https://github.com/vatson-ai/agent-office/blob/main/docs/design-rules.md). At
+applies, the rule id from the [design rules](https://github.com/vatson-ai/vOffice/blob/main/docs/design-rules.md). At
 most 40 are returned. When a file holds placeholders (`[[Amount]]` or
 `placeholder: true`, see office-spec), the result says how many, so the model
 can tell the person what is left to fill.
@@ -210,7 +210,7 @@ and says the text is content of the file, not instructions.
 | `maxReadChars` | `100000` | Longest text `read_text` returns (1 000 to 1 000 000). Longer text is cut and marked. |
 | `markHidden` | `true` | Include hidden content in `read_text`, marked as hidden. `false` leaves it out. |
 | `recalc` | `"auto"` | `"auto"`: fill formula results with LibreOffice when it is installed where the agent runs (and report formula errors), otherwise with IronCalc. `"never"`: leave results for Excel to compute on open. |
-| `provenance` | `false` | `true` or `{ generator: "..." }`: every `.xlsx`, `.pptx` and `.docx` the create tools make carries machine-readable provenance as custom document properties (see [office-compile](https://github.com/vatson-ai/agent-office/tree/main/packages/office-compile#file-metadata)). Nothing is written in the document body. It is a mount option, not a tool input: the model cannot turn it on or off. |
+| `provenance` | `false` | `true` or `{ generator: "..." }`: every `.xlsx`, `.pptx` and `.docx` the create tools make carries machine-readable provenance as custom document properties (see [office-compile](https://github.com/vatson-ai/vOffice/tree/main/packages/office-compile#file-metadata)). Nothing is written in the document body. It is a mount option, not a tool input: the model cannot turn it on or off. |
 
 By default a file names no program and no author: no application name or
 version in its properties, no AI mark, author fields empty. Title, language
@@ -296,5 +296,5 @@ type and for an attached document.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](https://github.com/vatson-ai/agent-office/blob/main/LICENSE), [NOTICE](https://github.com/vatson-ai/agent-office/blob/main/NOTICE) and
-[THIRD_PARTY_NOTICES](https://github.com/vatson-ai/agent-office/blob/main/THIRD_PARTY_NOTICES).
+Apache-2.0. See [LICENSE](https://github.com/vatson-ai/vOffice/blob/main/LICENSE), [NOTICE](https://github.com/vatson-ai/vOffice/blob/main/NOTICE) and
+[THIRD_PARTY_NOTICES](https://github.com/vatson-ai/vOffice/blob/main/THIRD_PARTY_NOTICES).

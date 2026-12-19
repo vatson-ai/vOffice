@@ -1,17 +1,17 @@
 {
   "name": "@vatsonai/office-compile",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Deterministic compilers from office-spec specs to Office files: WorkbookSpec to .xlsx, DeckSpec to .pptx, DocumentSpec to .docx, rows to .csv, plus review findings.",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/office-compile"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/office-compile#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/office-compile#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"
@@ -50,11 +50,12 @@
     "@vatsonai/office-style": "workspace:^",
     "docx": "9.16.2",
     "jszip": "^3.10.2",
-    "pptxgenjs": "4.0.1",
     "wasm-xlsxwriter": "0.13.2"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "image-size": "^2.0.3",
+    "pptxgenjs": "4.0.1",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

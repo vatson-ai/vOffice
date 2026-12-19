@@ -3,7 +3,7 @@ import { createGetUrl } from "fumadocs-core/source";
 export const appName = "Vatson Office";
 export const siteUrl = "https://office.vatson.ai";
 export const tagline = "Word, Excel, PowerPoint and CSV files for AI agents.";
-export const githubUrl = "https://github.com/vatson-ai/agent-office";
+export const githubUrl = "https://github.com/vatson-ai/vOffice";
 export const npmUrl = "https://www.npmjs.com/package/@vatsonai/office-mcp";
 export const docsRoute = "/docs";
 export const docsImageRoute = "/og/docs";

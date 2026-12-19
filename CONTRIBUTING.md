@@ -7,18 +7,18 @@ are the most useful thing you can send. Please follow the
 
 ## Ways to help
 
-- **Report a file it gets wrong.** Open a [bug report](https://github.com/vatson-ai/agent-office/issues/new?template=bug_report.yml)
+- **Report a file it gets wrong.** Open a [bug report](https://github.com/vatson-ai/vOffice/issues/new?template=bug_report.yml)
   with the spec (or the prompt) and a screenshot of the page. A file that
   looks wrong in Excel, Word or PowerPoint is a bug, even if no check failed.
 - **Pick an issue.** Issues labelled
-  [`good first issue`](https://github.com/vatson-ai/agent-office/labels/good%20first%20issue)
+  [`good first issue`](https://github.com/vatson-ai/vOffice/labels/good%20first%20issue)
   are small and have a pointer to the code. Comment on the issue before you
   start, so two people do not do the same work.
 - **Add a locale** (see [below](#add-a-locale)): number and date formats,
   paper size and a few labels.
 - **Improve the docs.** If a step did not work for you, fix it.
 - **Propose something bigger** (a new tool, a new file format, a new slide
-  kind) in a [feature request](https://github.com/vatson-ai/agent-office/issues/new?template=feature_request.yml)
+  kind) in a [feature request](https://github.com/vatson-ai/vOffice/issues/new?template=feature_request.yml)
   first, so we can agree on the shape before you write code.
 
 ## Where things are

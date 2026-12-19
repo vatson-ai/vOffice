@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/eve-office",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "eve extension: create Word, Excel, PowerPoint and CSV files from a typed spec, edit existing .docx, .xlsx and .pptx files in place, and read them as text.",
   "license": "Apache-2.0",
   "type": "module",
@@ -14,12 +14,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/eve-office"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/eve-office#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/eve-office#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=24"

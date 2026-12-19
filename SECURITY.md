@@ -3,7 +3,7 @@
 ## Report a vulnerability
 
 Please report security problems privately through GitHub:
-[open a security advisory](https://github.com/vatson-ai/agent-office/security/advisories/new).
+[open a security advisory](https://github.com/vatson-ai/vOffice/security/advisories/new).
 Do not open a public issue.
 
 Tell us the package and version, what an attacker can do, and the smallest

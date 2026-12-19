@@ -1,7 +1,7 @@
 # Roadmap
 
 Where Vatson Office is going, in order. Each item has an issue in the
-[0.4 milestone](https://github.com/vatson-ai/agent-office/milestones); comment
+[0.4 milestone](https://github.com/vatson-ai/vOffice/milestones); comment
 there if you want to help or think the order is wrong.
 
 The goal: files made and edited with these packages are better than the ones a

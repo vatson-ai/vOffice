@@ -41,6 +41,7 @@ try {
   // The MCP client the office-mcp check below talks through, at the version office-mcp tests with.
   const mcpClient = JSON.parse(readFileSync(join(root, "packages", "office-mcp", "package.json"), "utf8")).devDependencies["@modelcontextprotocol/client"];
   run("npm", ["install", "--no-audit", "--no-fund", "--loglevel=error", ...tarballs, `@modelcontextprotocol/client@${mcpClient}`], app);
+  process.stdout.write(run("npm", ["audit", "--omit=dev"], app));
 
   writeFileSync(
     join(app, "sample.mjs"),
@@ -54,8 +55,15 @@ import { editDocument } from "@vatsonai/office-edit";
 
 const book = await buildWorkbook(EXAMPLE_WORKBOOK_SPEC, { recalc: "never" });
 if (!book.ok) throw new Error("workbook rejected: " + book.feedback);
-const deck = await buildDeck(EXAMPLE_DECK_SPEC, { render: "never" });
+const deck = await buildDeck({
+  ...EXAMPLE_DECK_SPEC,
+  slides: [...EXAMPLE_DECK_SPEC.slides, {
+    kind: "imageText", title: "Bundled image parser", body: "A PNG embedded from the installed package.",
+    image: { src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=", alt: "One pixel PNG" },
+  }],
+}, { render: "never" });
 if (!deck.ok) throw new Error("deck rejected: " + deck.feedback);
+if (deck.warnings.some((warning) => warning.path === "slides[" + EXAMPLE_DECK_SPEC.slides.length + "].image.src")) throw new Error("bundled image parser failed: " + deck.feedback);
 const doc = await buildDocument(EXAMPLE_DOCUMENT_SPEC);
 if (!doc.ok) throw new Error("document rejected: " + doc.feedback);
 const xlsx = await validatePackage(book.bytes, "xlsx");

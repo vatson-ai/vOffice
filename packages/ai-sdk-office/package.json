@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/ai-sdk-office",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "AI SDK tools for Office files: create Word, Excel, PowerPoint and CSV files from a typed spec, and read .docx, .xlsx, .pptx and .csv files as text.",
   "license": "Apache-2.0",
   "type": "module",
@@ -15,12 +15,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/ai-sdk-office"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/ai-sdk-office#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/ai-sdk-office#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"

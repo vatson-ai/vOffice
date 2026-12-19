@@ -34,6 +34,11 @@ const PLATFORM_BUILDS = [{ pattern: /^@ironcalc\/nodejs-/, name: "@ironcalc/node
 
 const raw = execFileSync("pnpm", ["-r", "--filter", "./packages/*", "licenses", "list", "--prod", "--json"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const byLicence = JSON.parse(raw);
+const bundledLicences = JSON.parse(execFileSync("pnpm", ["--filter", "@vatsonai/office-compile", "licenses", "list", "--json"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
+for (const [licence, packages] of Object.entries(bundledLicences)) {
+  const bundled = packages.filter((pkg) => ["pptxgenjs", "image-size"].includes(pkg.name));
+  byLicence[licence] = [...(byLicence[licence] ?? []), ...bundled];
+}
 
 const rows = new Map();
 const problems = [];
@@ -64,7 +69,7 @@ const text = [
   "Third-party notices",
   "",
   "The packages in this repository depend on the third-party packages below",
-  "(production dependencies, all packages together). Each is used under the",
+  "(production dependencies and bundled build dependencies). Each is used under the",
   "licence shown; their licence texts ship inside each package. Native builds",
   "published one package per platform are listed once.",
   "",

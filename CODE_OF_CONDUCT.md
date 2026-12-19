@@ -9,7 +9,7 @@ project space) agrees to it.
 
 Report behaviour that breaks the code of conduct privately to the
 maintainers through the repository's private reporting form
-([open a private report](https://github.com/vatson-ai/agent-office/security/advisories/new)),
+([open a private report](https://github.com/vatson-ai/vOffice/security/advisories/new)),
 with a title that starts with "Code of conduct". Reports are read by the
 maintainers only and handled in confidence. The enforcement
 guidelines of the Contributor Covenant 2.1 apply.

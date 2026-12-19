@@ -1,5 +1,14 @@
 # @vatsonai/office-edit
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @vatsonai/office-compile@0.3.1
+  - @vatsonai/office-spec@0.3.1
+  - @vatsonai/office-render@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

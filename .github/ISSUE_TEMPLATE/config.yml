@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Ask a question
-    url: https://github.com/vatson-ai/agent-office/discussions
+    url: https://github.com/vatson-ai/vOffice/discussions
     about: Questions, ideas and show-and-tell go to Discussions.
   - name: Report a security problem
-    url: https://github.com/vatson-ai/agent-office/security/advisories/new
+    url: https://github.com/vatson-ai/vOffice/security/advisories/new
     about: Please report vulnerabilities privately, not in a public issue.

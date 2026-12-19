@@ -1,17 +1,17 @@
 {
   "name": "@vatsonai/office-read",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Office files to plain text for a model: .docx, .xlsx, .pptx and .csv bytes in, text out, with size caps and a mark on hidden sheets, rows, slides, text and comments.",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/office-read"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/office-read#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/office-read#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"

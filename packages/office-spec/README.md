@@ -5,7 +5,7 @@ The typed contract between a model and the Office compilers: zod schemas for
 parse, normalise, spec checks, design rules and locale conventions. One
 runtime dependency (zod 4); Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 
@@ -42,7 +42,7 @@ back as `issues`; problems that do not stop a file come back as `warnings`.
   `EXAMPLE_DOCUMENT_SPEC`. Every slide kind and workbook feature appears once.
 - **Design rules:** `DESIGN_RULES`, `rulesFor(format)`, `reviewChecklist`.
   The rules are written to the model; the
-  [design rules page](https://github.com/vatson-ai/agent-office/blob/main/docs/design-rules.md)
+  [design rules page](https://github.com/vatson-ai/vOffice/blob/main/docs/design-rules.md)
   explains them.
 - **Locales:** `DEFAULT_LOCALE` (`en-US`), `localeConventions(tag)`
   (language, date and money formats), `localeTag`, `CONVENTION_LOCALES`.
@@ -57,4 +57,4 @@ back as `issues`; problems that do not stop a file come back as `warnings`.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](https://github.com/vatson-ai/agent-office/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/agent-office/blob/main/NOTICE).
+Apache-2.0. See [LICENSE](https://github.com/vatson-ai/vOffice/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/vOffice/blob/main/NOTICE).

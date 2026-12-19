@@ -1,17 +1,17 @@
 {
   "name": "@vatsonai/office-edit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Edit existing Office files with a JSON edit plan: cells, rows and sheets in .xlsx, text, blocks and sections in .docx, slides, text and charts in .pptx. Parts the plan does not touch stay byte-identical.",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/office-edit"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/office-edit#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/office-edit#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"

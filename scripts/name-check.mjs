@@ -48,6 +48,7 @@ for (const file of files) {
   }
   text.split("\n").forEach((line, i) => {
     let rest = line;
+    if (file.endsWith("CHANGELOG.md")) rest = rest.replace(new RegExp("github[.]com/" + names[1] + "-ai/agent-office", "g"), "");
     for (const ok of allowed) rest = rest.replace(ok, "");
     if (banned.test(rest)) hits.push(`${file}:${i + 1}: ${line.trim()}`);
     banned.lastIndex = 0;

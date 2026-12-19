@@ -7,11 +7,11 @@ The framework-free core of the eleven Office tools: `create_workbook`,
 files the model names by path and saves the files the tools make. The
 wrappers are hosts:
 
-- [`@vatsonai/eve-office`](https://github.com/vatson-ai/agent-office/tree/main/packages/eve-office#readme) (eve extension)
-- [`@vatsonai/office-mcp`](https://github.com/vatson-ai/agent-office/tree/main/packages/office-mcp#readme) (MCP server)
-- [`@vatsonai/ai-sdk-office`](https://github.com/vatson-ai/agent-office/tree/main/packages/ai-sdk-office#readme) (AI SDK tools)
+- [`@vatsonai/eve-office`](https://github.com/vatson-ai/vOffice/tree/main/packages/eve-office#readme) (eve extension)
+- [`@vatsonai/office-mcp`](https://github.com/vatson-ai/vOffice/tree/main/packages/office-mcp#readme) (MCP server)
+- [`@vatsonai/ai-sdk-office`](https://github.com/vatson-ai/vOffice/tree/main/packages/ai-sdk-office#readme) (AI SDK tools)
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 Node 22 or newer. Most apps want one of the wrappers; use this package to
 write another one.
 

@@ -1,11 +1,11 @@
 # @vatsonai/office-compile
 
-Deterministic compilers from [`@vatsonai/office-spec`](https://github.com/vatson-ai/agent-office/tree/main/packages/office-spec#readme)
+Deterministic compilers from [`@vatsonai/office-spec`](https://github.com/vatson-ai/vOffice/tree/main/packages/office-spec#readme)
 specs to Office files: `WorkbookSpec` to `.xlsx`, `DeckSpec` to `.pptx`,
 `DocumentSpec` to `.docx`, rows to `.csv`. Each build step reports what it
 could not do as findings a model can act on. Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 
@@ -141,5 +141,5 @@ marking; this option writes it. Not legal advice.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](https://github.com/vatson-ai/agent-office/blob/main/LICENSE), [NOTICE](https://github.com/vatson-ai/agent-office/blob/main/NOTICE) and
-[THIRD_PARTY_NOTICES](https://github.com/vatson-ai/agent-office/blob/main/THIRD_PARTY_NOTICES).
+Apache-2.0. See [LICENSE](https://github.com/vatson-ai/vOffice/blob/main/LICENSE), [NOTICE](https://github.com/vatson-ai/vOffice/blob/main/NOTICE) and
+[THIRD_PARTY_NOTICES](https://github.com/vatson-ai/vOffice/blob/main/THIRD_PARTY_NOTICES).

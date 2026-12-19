@@ -3,7 +3,7 @@
 `.docx`, `.xlsx`, `.pptx` and `.csv` bytes to plain text for a model. No
 runtime dependencies; Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 
@@ -62,4 +62,4 @@ const result = await readText(await readFile("report.docx"), { maxChars: 50_000 
 
 ## Licence
 
-Apache-2.0. See [LICENSE](https://github.com/vatson-ai/agent-office/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/agent-office/blob/main/NOTICE).
+Apache-2.0. See [LICENSE](https://github.com/vatson-ai/vOffice/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/vOffice/blob/main/NOTICE).

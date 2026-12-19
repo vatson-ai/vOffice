@@ -5,7 +5,7 @@ The style of a `.docx`, `.pptx` or `.xlsx` as data: a versioned
 model can follow, and a check of new text against it. Deterministic, no
 network; Node 22 or newer.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 
@@ -32,7 +32,7 @@ const findings = checkWritingStyle("# Our Plan For Next Year\nI think we'll grow
 
 To build a new file on the example's look, pass the same bytes as `template`
 to `buildDocument`, `buildDeck` or `buildWorkbook` in
-[`@vatsonai/office-compile`](https://github.com/vatson-ai/agent-office/tree/main/packages/office-compile#readme).
+[`@vatsonai/office-compile`](https://github.com/vatson-ai/vOffice/tree/main/packages/office-compile#readme).
 
 ## What the profile holds
 
@@ -81,4 +81,4 @@ other than English, and brand kits.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](https://github.com/vatson-ai/agent-office/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/agent-office/blob/main/NOTICE).
+Apache-2.0. See [LICENSE](https://github.com/vatson-ai/vOffice/blob/main/LICENSE) and [NOTICE](https://github.com/vatson-ai/vOffice/blob/main/NOTICE).

@@ -13,10 +13,10 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue.svg" alt="Licence: Apache-2.0"></a>
   <a href="https://www.npmjs.com/package/@vatsonai/office-mcp"><img src="https://img.shields.io/npm/v/@vatsonai/office-mcp?label=npm" alt="npm: @vatsonai/office-mcp"></a>
-  <a href="https://github.com/vatson-ai/agent-office/actions/workflows/ci.yml"><img src="https://github.com/vatson-ai/agent-office/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/vatson-ai/vOffice/actions/workflows/ci.yml"><img src="https://github.com/vatson-ai/vOffice/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://office.vatson.ai"><img src="https://img.shields.io/badge/docs-office.vatson.ai-1f6bff" alt="Docs: office.vatson.ai"></a>
   <a href="https://www.npmjs.com/package/@vatsonai/ai-sdk-office"><img src="https://img.shields.io/npm/dm/@vatsonai/ai-sdk-office?label=downloads" alt="npm downloads"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/vatson-ai/agent-office"><img src="https://api.scorecard.dev/projects/github.com/vatson-ai/agent-office/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/vatson-ai/vOffice"><img src="https://api.scorecard.dev/projects/github.com/vatson-ai/vOffice/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 Your users want the report as a .docx, the model as an .xlsx with live
@@ -245,7 +245,7 @@ Report a vulnerability privately: [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Issues labelled [`good first issue`](https://github.com/vatson-ai/agent-office/labels/good%20first%20issue)
+Issues labelled [`good first issue`](https://github.com/vatson-ai/vOffice/labels/good%20first%20issue)
 are a good start. See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup,
 the checks and changesets, [ROADMAP.md](ROADMAP.md) for where the project is
 going, [SUPPORT.md](SUPPORT.md) for where to ask, and

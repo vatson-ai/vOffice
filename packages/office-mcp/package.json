@@ -1,6 +1,6 @@
 {
   "name": "@vatsonai/office-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "MCP server for Office files: create Word, Excel, PowerPoint and CSV files from a typed spec, and read .docx, .xlsx, .pptx and .csv files as text. stdio and Streamable HTTP.",
   "mcpName": "io.github.vatson-ai/office",
   "license": "Apache-2.0",
@@ -15,12 +15,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/office-mcp"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/office-mcp#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/office-mcp#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"

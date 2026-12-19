@@ -1,17 +1,17 @@
 {
   "name": "@vatsonai/office-tools",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "The framework-free core of the Office tools: create Word, Excel, PowerPoint and CSV files from a typed spec and read them back as text, with summaries and findings for a model. Used by the eve, MCP and AI SDK wrappers.",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vatson-ai/agent-office.git",
+    "url": "git+https://github.com/vatson-ai/vOffice.git",
     "directory": "packages/office-tools"
   },
-  "homepage": "https://github.com/vatson-ai/agent-office/tree/main/packages/office-tools#readme",
+  "homepage": "https://github.com/vatson-ai/vOffice/tree/main/packages/office-tools#readme",
   "bugs": {
-    "url": "https://github.com/vatson-ai/agent-office/issues"
+    "url": "https://github.com/vatson-ai/vOffice/issues"
   },
   "engines": {
     "node": ">=22"

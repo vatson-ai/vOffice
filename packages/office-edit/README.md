@@ -6,7 +6,7 @@ its styles, layouts and every part this package does not
 know about. Built for agents: plans are zod-validated, a dry run reports the
 changes, and an anchor that is not found comes back with the closest matches.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 

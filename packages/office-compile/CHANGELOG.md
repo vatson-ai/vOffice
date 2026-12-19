@@ -1,5 +1,15 @@
 # @vatsonai/office-compile
 
+## 0.3.1
+
+### Patch Changes
+
+- Bundle the deck compiler with the fixed image-size parser. The repository-only pnpm override did not reach npm consumers, who still installed image-size 1.2.1 through pptxgenjs. The published compiler now contains the patched parser and its licence; public APIs stay unchanged.
+  - @vatsonai/office-spec@0.3.1
+  - @vatsonai/office-render@0.3.1
+  - @vatsonai/office-read@0.3.1
+  - @vatsonai/office-style@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

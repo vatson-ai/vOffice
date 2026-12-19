@@ -6,7 +6,7 @@ PowerPoint, Word and CSV files from a typed spec, **read** `.docx`, `.xlsx`,
 an example file, **export** to PDF and **edit** an existing file. Works with
 `generateText`, `streamText` and agents.
 
-Part of [Vatson Office](https://github.com/vatson-ai/agent-office#readme).
+Part of [Vatson Office](https://github.com/vatson-ai/vOffice#readme).
 
 ## Install
 
@@ -118,7 +118,7 @@ instructions, and hidden content is marked.
 
 The same as the other packages: no network requests, a 25 MiB cap on made
 files, a zip-bomb guard on reading, CSV formula injection guarded, hidden
-content marked. See the [repository README](https://github.com/vatson-ai/agent-office#security).
+content marked. See the [repository README](https://github.com/vatson-ai/vOffice#security).
 
 ## Licence
 
