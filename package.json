@@ -37,7 +37,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@changesets/cli": "^2.29.0",
-    "@types/node": "^22.15.0",
+    "@types/node": "^26.6.12",
     "fast-check": "^4",
     "publint": "^0.3.12",
     "tsup": "^9.0.0",

@@ -43,7 +43,7 @@
     "prepack": "node ../../scripts/copy-legal.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^26.6.12",
     "jszip": "^3.10.2",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3",
