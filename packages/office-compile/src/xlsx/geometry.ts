@@ -33,6 +33,8 @@ export interface SheetSizes {
   wrap: Map<string, number>;
   /** Wrapped cells (normalised ref) that run over the empty cells to their right, with the last column (0-based) they take. */
   spans: Map<string, number>;
+  /** Rows (0-based) whose cells all start at the top, beside a wrapped text. */
+  topRows: ReadonlySet<number>;
   /** Hidden columns (0-based). Their width in `widths` is the one they get when shown again. */
   hidden: ReadonlySet<number>;
 }
@@ -91,7 +93,7 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
   // A label outside tables with a filled cell to its right is not clipped: its column grows, or it wraps.
   const labels = fitLabels(sheet, named, widths, fontPt);
   for (const [col, width] of labels.widths) widths.set(col, width);
-  const sizes: SheetSizes = { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap, spans: new Map(), hidden: hiddenColumns(sheet) };
+  const sizes: SheetSizes = { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap, spans: new Map(), topRows: new Set(), hidden: hiddenColumns(sheet) };
   wrapLongTexts(sheet, named, sizes, fontPt, printedWidthPx(sheet, widths, locale));
   const labelRows = new Map<number, number>();
   for (const [ref, lines] of labels.wrap) {
@@ -108,6 +110,7 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
   }
 
   for (const [row, height] of heights) if (height > MAX_ROW_PT) heights.set(row, MAX_ROW_PT);
+  sizes.topRows = topRows(sheet, named, sizes, fontPt);
   return sizes;
 }
 
@@ -174,6 +177,60 @@ function linesWithin(text: string, need: number, free: number): number {
   return Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));
 }
 
+/**
+ * Rows where a wrapped text has other cells beside it. Those cells would stand at
+ * the bottom edge, beside the last line. Left as they are: rows of column headers,
+ * rows with a vertical alignment of their own other than top, and a wrapped label
+ * followed by figures only, which read on from its last line as in a statement.
+ */
+function topRows(sheet: SheetSpec, named: ReadonlyMap<string, CellStyle>, sizes: SheetSizes, fontPt: number): Set<number> {
+  const merges = mergesByStart(sheet);
+  const rows = new Map<number, SheetSpec["cells"]>();
+  for (const c of sheet.cells) {
+    const at = parseCellRef(c.ref)!;
+    const merge = merges.get(formatCellRef(at));
+    if (!isFilled(c) || (merge && merge.end.row > merge.start.row)) continue;
+    rows.set(at.row, [...(rows.get(at.row) ?? []), c]);
+  }
+  const tables = (sheet.tables ?? []).map(tableRange);
+  const out = new Set<number>();
+  for (const [row, cells] of rows) {
+    const wraps = (c: SheetSpec["cells"][number]) => cellLines(c, resolveStyle(c.role, c.style, named), sizes.widths, sizes.wrap, merges, fontPt) > 1;
+    if (!cells.some(wraps)) continue;
+    if (cells.filter((c) => c.role === "header").length > 1 || tables.some((t) => t.start.row === row)) continue;
+    if (cells.some((c) => (resolveStyle(c.role, c.style, named).valign ?? "top") !== "top")) continue;
+    const [first, ...rest] = [...cells].sort((a, b) => parseCellRef(a.ref)!.col - parseCellRef(b.ref)!.col);
+    const inTable = tables.some((t) => row > t.start.row && row <= t.end.row);
+    const figures = rest.every((c) => c.formula || typeof c.value === "number");
+    if (inTable || !(wraps(first!) && figures)) out.add(row);
+  }
+  return out;
+}
+
+const isFilled = (c: SheetSpec["cells"][number]): boolean => Boolean(c.formula) || (c.value !== undefined && c.value !== null && c.value !== "");
+
+const mergesByStart = (sheet: SheetSpec): Map<string, RangeAddress> =>
+  new Map((sheet.merges ?? []).map((m) => parseRangeRef(m)!).map((r) => [formatCellRef(r.start), r]));
+
+/** Lines the text of a cell takes: wrapped by the compiler (`wrapped`) or by its own style. */
+function cellLines(
+  c: SheetSpec["cells"][number],
+  style: CellStyle,
+  widths: ReadonlyMap<number, number>,
+  wrapped: ReadonlyMap<string, number>,
+  merges: ReadonlyMap<string, RangeAddress>,
+  fontPt: number,
+): number {
+  const at = parseCellRef(c.ref)!;
+  const ref = formatCellRef(at);
+  const lines = wrapped.get(ref) ?? 1;
+  if (!style.wrap || typeof c.value !== "string") return lines;
+  let width = 0;
+  for (let col = at.col; col <= (merges.get(ref)?.end.col ?? at.col); col++) width += widths.get(col) ?? 8.43;
+  const perChar = (labelWidth(c.value, style.fontSize ?? fontPt, Boolean(style.bold), fontPt) - 1) / Math.max(1, c.value.length);
+  return Math.max(lines, wrapLines(c.value, Math.max(1, Math.floor((width - 1 - (style.indent ?? 0)) / perChar))));
+}
+
 function tableRange(t: TableSpec): RangeAddress {
   const start = parseCellRef(t.at)!;
   const rows = Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
@@ -195,7 +252,7 @@ function textHeights(
   const need = new Map<number, number>();
   const raise = (row: number, height: number) => need.set(row, Math.max(need.get(row) ?? 0, height));
   const line = (defaultRowPx(fontPt) * 3) / 4;
-  const merges = new Map((sheet.merges ?? []).map((m) => parseRangeRef(m)!).map((r) => [formatCellRef(r.start), r]));
+  const merges = mergesByStart(sheet);
   for (const t of sheet.tables ?? []) {
     const { row } = parseCellRef(t.at)!;
     const last = row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
@@ -203,18 +260,12 @@ function textHeights(
   }
   for (const c of sheet.cells) {
     const at = parseCellRef(c.ref)!;
-    if (!rows.has(at.row) || !(c.formula || (c.value !== undefined && c.value !== null && c.value !== ""))) continue;
+    if (!rows.has(at.row) || !isFilled(c)) continue;
     const merge = merges.get(formatCellRef(at));
     if (merge && merge.end.row > merge.start.row) continue;
     const style = resolveStyle(c.role, c.style, named);
     const pt = style.fontSize ?? fontPt;
-    let lines = wrapped.get(formatCellRef(at)) ?? 1;
-    if (style.wrap && typeof c.value === "string") {
-      let width = 0;
-      for (let col = at.col; col <= (merge?.end.col ?? at.col); col++) width += widths.get(col) ?? 8.43;
-      const perChar = (labelWidth(c.value, pt, Boolean(style.bold), fontPt) - 1) / Math.max(1, c.value.length);
-      lines = Math.max(lines, wrapLines(c.value, Math.max(1, Math.floor((width - 1 - (style.indent ?? 0)) / perChar))));
-    }
+    const lines = cellLines(c, style, widths, wrapped, merges, fontPt);
     raise(at.row, lines > 1 ? headerRowHeight(lines, pt) : pt === fontPt ? line : (defaultRowPx(pt) * 3) / 4);
   }
   return need;

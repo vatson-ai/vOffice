@@ -164,13 +164,15 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     ws.mergeRange(row, col, row, endCol, "", formats.get({ valign: "top", ...resolveStyle(cell?.role, cell?.style, named), wrap: true }));
   }
 
+  const groupLabels = new Set((sheet.merges ?? []).map((m) => parseRangeRef(m)!).filter((r) => r.end.row > r.start.row).map((r) => formatCellRef(r.start)));
   const styleOf = (c: SheetSpec["cells"][number]) => resolveStyle(c.role ?? (c.formula ? "calc" : undefined), c.style, named);
   for (const cell of sheet.cells) {
     const { row, col } = parseCellRef(cell.ref)!;
     let style = styleOf(cell);
     const placeholder = cell.placeholder === true || (typeof cell.value === "string" && hasPlaceholder(cell.value));
     if (sizes.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
-    if (sizes.spans.has(formatCellRef({ row, col })) && !style.valign) style = { ...style, valign: "top" };
+    const ref = formatCellRef({ row, col });
+    if (!style.valign && (sizes.spans.has(ref) || (sizes.topRows.has(row) && !groupLabels.has(ref)))) style = { ...style, valign: "top" };
     if (cell.role === "header" && !style.align) {
       // A header over a figure sits right like the figures under it (the first filled cell below, past blank rows).
       const below = firstFilledBelow(cellByRef, row, col);
@@ -213,7 +215,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     }
   }
 
-  for (const table of sheet.tables ?? []) writeTable(ws, table, ctx, (headerLines.get(table) ?? 1) > 1);
+  for (const table of sheet.tables ?? []) writeTable(ws, table, ctx, (headerLines.get(table) ?? 1) > 1, sizes.topRows);
   for (const n of notes.notes) {
     const fmt = formats.get(n.lines > 1 ? { ...NOTE_STYLE, wrap: true, valign: "top" } : NOTE_STYLE);
     if (n.lines > 1 && n.endCol > 0) ws.mergeRange(n.row, 0, n.row, n.endCol, "", fmt);
@@ -373,7 +375,9 @@ const TOTAL_FN: Record<string, () => X.TableFunction> = {
   max: () => X.TableFunction.max(),
 };
 
-function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boolean) {
+const TOP = { valign: "top" as const };
+
+function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boolean, topRows: ReadonlySet<number>) {
   const { formats, spec } = ctx;
   const at = parseCellRef(table.at)!;
   const dataRows = Math.max(table.rows.length, 1);
@@ -381,10 +385,10 @@ function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boo
   const lastCol = at.col + table.columns.length - 1;
 
   const numFmtOf = (i: number) => columnMoneyFormat(table.columns[i].header, table.columns[i].numFmt, isFigureColumn(table, i), spec.locale);
-  const columnFormat = (i: number, formula: boolean, placeholder = false) => {
+  const columnFormat = (i: number, formula: boolean, placeholder = false, top = false) => {
     const c = table.columns[i];
     const fmt = numFmtOf(i);
-    const own = { ...(fmt ? { numFmt: fmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}) };
+    const own = { ...(fmt ? { numFmt: fmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}), ...(top ? TOP : {}) };
     const style = resolveStyle(c.role ?? (formula ? "calc" : undefined), own, ctx.named);
     return formats.get(placeholder ? placeholderStyle(style) : style);
   };
@@ -422,17 +426,18 @@ function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boo
     cells.forEach((cell, i) => {
       const row = at.row + 1 + r;
       const col = at.col + i;
+      const top = topRows.has(row);
       if (cell && typeof cell === "object") {
-        writeFormula(ws, row, col, cell.formula, columnFormat(i, true));
+        writeFormula(ws, row, col, cell.formula, columnFormat(i, true, false, top));
       } else if (typeof cell === "string" && hasPlaceholder(cell)) {
-        writeValue(ws, row, col, showPlaceholders(cell), columnFormat(i, false, true), false);
+        writeValue(ws, row, col, showPlaceholders(cell), columnFormat(i, false, true, top), false);
         ws.insertNote(row, col, new X.Note(PLACEHOLDER_NOTE).addAuthorPrefix(false));
       } else {
-        writeValue(ws, row, col, cell, columnFormat(i, false), false);
+        writeValue(ws, row, col, cell, columnFormat(i, false, false, top), false);
       }
     });
   });
-  if (table.totalsRow) writeTotalsRow(ws, table, lastRow, at.col, ctx);
+  if (table.totalsRow) writeTotalsRow(ws, table, lastRow, at.col, ctx, topRows.has(lastRow));
 }
 
 /**
@@ -460,11 +465,11 @@ const structuredColumn = (header: string) => header.replace(/['#[\]]/g, "'$&");
  * of them bold (LibreOffice ignores the table style's total look). A total is
  * black and bold whatever its column's role; the column's number format stays.
  */
-function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol: number, ctx: Ctx) {
+function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol: number, ctx: Ctx, top: boolean) {
   table.columns.forEach((c, i) => {
     const col = firstCol + i;
     const numFmt = columnMoneyFormat(c.header, c.numFmt, isFigureColumn(table, i), ctx.spec.locale);
-    const own = { ...(numFmt ? { numFmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}) };
+    const own = { ...(numFmt ? { numFmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}), ...(top ? TOP : {}) };
     const fmt = ctx.formats.get(resolveStyle("total", own, ctx.named));
     const total = columnTotal(table, i, ctx.spec.locale);
     const code = total && total !== "none" ? TOTAL_CODE[total] : undefined;

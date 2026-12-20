@@ -73,7 +73,9 @@ export class FormatCache {
     if (s.fontColor) f = f.setFontColor(rgb(s.fontColor));
     if (s.fill) f = f.setBackgroundColor(rgb(s.fill));
     if (s.numFmt) f = f.setNumFormat(s.numFmt);
-    if (s.align) f = f.setAlign(ALIGN[s.align]);
+    // The engine drops an indent without a horizontal alignment when the cell has a vertical one.
+    const align = s.align ?? (s.indent ? "left" : undefined);
+    if (align) f = f.setAlign(ALIGN[align]);
     if (s.valign) f = f.setAlign(VALIGN[s.valign]);
     if (s.wrap) f = f.setTextWrap();
     if (s.indent) f = f.setIndent(s.indent);
