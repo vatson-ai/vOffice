@@ -20,7 +20,7 @@ import {
   TYPE_SCALE,
 } from "@vatsonai/office-spec";
 import * as X from "wasm-xlsxwriter";
-import { textWidth } from "../pptx/layout";
+import { chartPalette, textWidth } from "../pptx/layout";
 import { type ChartSize, defaultRowPx, lastUsedRow, placeCharts, placeNotes, sheetSizes } from "./geometry";
 import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from "./number-formats";
 import { columnMoneyFormat, moneyStyle } from "./money";
@@ -478,8 +478,10 @@ function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol
   });
 }
 
-/** Default series colours: the accent, the second accent, then muted tones. */
-const SERIES_COLORS = [PALETTE.accent, PALETTE.accent2, "7A8FA6", "9CA3AF", "4B6B8F", "D9A68A"] as const;
+/** Default chart colours: the two accents first, then blends that can be told apart, as in decks. */
+const chartColors = (n: number) => chartPalette({ ...PALETTE, paper: "FFFFFF" }, n);
+/** Slices beyond this many keep the colour of the program that opens the file. */
+const MAX_COLORED_SLICES = 60;
 
 /** Engine chart type per spec type: [plain, stacked, 100 % stacked]. Waterfalls arrive expanded to stacked columns. */
 const CHART_TYPE: Record<WorkbookChartSpec["type"], [X.ChartType, X.ChartType, X.ChartType]> = {
@@ -616,8 +618,9 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
     chart.title().setName(literalChartText(spec.title)).setFont(new X.ChartFont().unsetBold().setSize(pt).setColor(rgb(PALETTE.ink)));
   }
   const labels = valueLabels(spec, sheet.name, ctx);
+  const palette = chartColors(spec.series.length);
   let secondary = false;
-  for (const s of spec.series) {
+  for (const [i, s] of spec.series.entries()) {
     const type = mixable ? seriesType(spec, s) : spec.type;
     const target = other && type === otherType ? other : chart;
     const line = type === "line" || type === "scatter";
@@ -625,13 +628,17 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
     if (spec.categories) series = series.setCategories(chartRange(spec.categories, sheet.name, ctx));
     if (s.name) series = series.setName(literalChartText(s.name));
     // Series take the palette's colours unless the spec names one: the chart matches the header band.
-    const color = s.color ?? (pie ? undefined : SERIES_COLORS[spec.series.indexOf(s) % SERIES_COLORS.length]);
+    const color = s.color ?? (pie ? undefined : palette[i]);
     if (s.name === WATERFALL_BASE) series = series.setFormat(new X.ChartFormat().setNoFill().setNoBorder());
     else if (color && !pie) {
       const format = line
         ? new X.ChartFormat().setLine(new X.ChartLine().setColor(rgb(color)).setWidth(2.25))
         : new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb(color)));
       series = series.setFormat(format);
+    }
+    if (pie) {
+      const slices = chartColors(Math.min(rangeSize(s.values), MAX_COLORED_SLICES));
+      series = series.setPoints(slices.map((c) => new X.ChartPoint().setFormat(new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb(c))).setBorder(new X.ChartLine().setColor(rgb("FFFFFF")).setWidth(0.75)))));
     }
     if (s.secondaryAxis && !pie && spec.type !== "scatter") {
       series = series.setSecondaryAxis(true);

@@ -2,6 +2,7 @@ import type { SheetSpec, WorkbookSpec } from "@vatsonai/office-spec";
 import { indexToColumn, PALETTE, parseQualifiedRange, quoteSheetName } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 import { stampLang } from "../pptx/post-pass";
+import { replaceBetween } from "../pptx/xml-spans";
 
 // Zip post-pass over the engine's package for features the wasm binding does
 // not expose: sheet tab colours, conditional formatting (with
@@ -401,6 +402,19 @@ export function zeroBaseValueAxis(xml: string): string {
 }
 
 /**
+ * Bars under zero keep their sign and their fill. Without `<c:invertIfNegative>`
+ * LibreOffice drew and labelled -40 as 40, and other programs may draw the bar
+ * in white. The schema places it after the series fill.
+ */
+export function signedBars(xml: string): string {
+  return replaceBetween(xml, "<c:barChart>", "</c:barChart>", (chart) =>
+    replaceBetween(chart, "<c:ser>", "</c:ser>", (ser) =>
+      ser.includes("<c:invertIfNegative ") ? ser : ser.replace(/<c:(?:pictureOptions|dPt|dLbls|trendline|errBars|cat|val)>/, (next) => `<c:invertIfNegative val="0"/>${next}`),
+    ),
+  );
+}
+
+/**
  * The engine writes every chart as `en-US` (`<c:lang>` and each run) with no font, so
  * chart text falls back to Calibri whatever the workbook font is. Stamp the spec
  * locale and give the chart space a default text font (inherited by title, axes,
@@ -471,9 +485,8 @@ export function styleChart(xml: string): string {
     if (!/<c:spPr>/.test(a)) a = a.replace(/(<c:tickLblPos\b[^>]*\/>)/, `$1${value ? NO_LINE : BASELINE}`);
     return a;
   };
-  // Category labels at the bottom of the plot, not on the zero line when values go negative.
-  const columnLike = !/<c:barDir val="bar"\/>/.test(out);
-  const low = (ax: string) => (columnLike ? ax.replace(/<c:tickLblPos val="nextTo"\/>/, '<c:tickLblPos val="low"/>') : ax);
+  // Category labels at the edge of the plot, not on the zero line where bars under zero cover them.
+  const low = (ax: string) => ax.replace(/<c:tickLblPos val="nextTo"\/>/, '<c:tickLblPos val="low"/>');
   out = out.replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (ax) => low(ax));
   out = out.replace(/<c:dateAx>[\s\S]*?<\/c:dateAx>/g, (ax) => low(ax));
   // Straight lines between points: LibreOffice reads a missing <c:smooth> as smoothed.
@@ -631,7 +644,7 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
   }
   for (const path of Object.keys(zip.files).filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(path)!.async("string");
-    const out = styleChart(localizeChart(waterfallChart(zeroBaseValueAxis(legendInSeriesOrder(topDownBarChart(exponentChartNumbers(restoreChartText(xml)))))), spec.locale, spec.font?.name));
+    const out = styleChart(localizeChart(signedBars(waterfallChart(zeroBaseValueAxis(legendInSeriesOrder(topDownBarChart(exponentChartNumbers(restoreChartText(xml))))))), spec.locale, spec.font?.name));
     if (out !== xml) zip.file(path, out);
   }
 

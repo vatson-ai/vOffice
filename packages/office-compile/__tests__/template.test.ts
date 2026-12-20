@@ -213,6 +213,7 @@ describe("Excel template", () => {
     const chart = (await part(built.bytes, "xl/charts/chart1.xml"))!;
     expect(chart).toContain('<a:schemeClr val="accent1"/>');
     expect(chart).toContain('<a:schemeClr val="accent2"/>');
+    expect(chart).toContain('<c:invertIfNegative val="0"/>');
     expect(built.template!.notes.join(" ")).toMatch(/Harbor Header/);
     // The template's data stays out.
     expect((await readText(built.bytes)).text).not.toMatch(/Northern Star|Vessel/);
@@ -220,6 +221,24 @@ describe("Excel template", () => {
     const look = extractStyle(built.bytes).workbook!;
     expect(look.defaultFont.name).toBe("Verdana");
     expect(look.cellStyles).toContain("Harbor Header");
+  });
+
+  it("gives the slices of a pie the theme colours of the template", async () => {
+    const spec = {
+      title: "Shares",
+      sheets: [
+        {
+          name: "Data",
+          cells: [1, 2, 3].flatMap((n) => [{ ref: `A${n}`, value: `Part ${n}` }, { ref: `B${n}`, value: n * 10 }]),
+          charts: [{ type: "pie" as const, title: "Shares", anchor: "D1", categories: "A1:A3", series: [{ name: "Share", values: "B1:B3" }] }],
+        },
+      ],
+    };
+    const plain = await buildWorkbook(spec, { recalc: "never", evaluate: "never" });
+    const branded = await buildWorkbook(spec, { template: await harborXlsx(), recalc: "never", evaluate: "never" });
+    if (!plain.ok || !branded.ok) throw new Error("build failed");
+    expect((await part(plain.bytes, "xl/charts/chart1.xml"))!.split("<c:dPt>")).toHaveLength(4);
+    expect(await part(branded.bytes, "xl/charts/chart1.xml")).not.toContain("<c:dPt>");
   });
 });
 
