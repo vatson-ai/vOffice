@@ -53,6 +53,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - Green local gates do not cover CodeQL. At the start of an iteration run `gh pr checks 63` and fix what the last push broke.
 - Do not search chart XML with a lazy pattern such as `<c:ser>[\s\S]*?</c:ser>`. CodeQL rates it as a slow regular expression. Use `between`, `firstBetween` and `replaceBetween` in `pptx/xml-spans.ts`.
 - Commit before you exit. An uncommitted change does not survive the iteration.
+- Run `pnpm check:repo` after the last ledger edit too. Its name check reads this file and rejects the repository path outside a full link.
 - `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` apply. This repository is public: no private documents, secrets, names of private projects or paths from a machine in any file or commit.
 - Run tests of the packages that use the changed package, `eve-office` included.
 - A renderer can recalculate cells and rebuild charts. Check the saved file as well as the picture.
@@ -78,7 +79,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] **P0. Confirm that CodeQL is green on pull request 63.** `869c578` rewrote the nine places. When the run on that push has ended, look at `gh pr checks 63`. Green: tick this, update "For the founder" and "Health", and take the next item in the same iteration. Red: list the alerts with `gh api 'repos/vatson-ai/vOffice/code-scanning/alerts?ref=refs/pull/63/merge&state=open'` and fix them. Do not dismiss alerts or change the CodeQL setup.
+- [ ] **P0. Confirm that CodeQL is green on pull request 63.** `869c578` rewrote the nine places. When the run on that push has ended, look at `gh pr checks 63`. Green: tick this, update "For the founder" and "Health", and take the next item in the same iteration. Red: list the alerts with `gh api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/63/merge&state=open'` and fix them. Do not dismiss alerts or change the CodeQL setup.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
