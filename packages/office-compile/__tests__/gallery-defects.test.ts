@@ -4,7 +4,6 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { balanceLists, centreOffset, chartTitlePt, columnDecimals, compileDeck, compileDocument, compileWorkbook, csvText, textWidth } from "../src";
 import { documentTableWidths, keepWithNextRows } from "../src/docx/compile";
-import { legendInSeriesOrder } from "../src/xlsx/post-pass";
 import { fitLabels, wrapLines } from "../src/xlsx/label-fit";
 import { boardUpdate, budgetVsActual, meetingMinutes, quarterlyUpdate } from "./gallery-specs";
 
@@ -177,21 +176,17 @@ describe("workbook chart title and legend", () => {
     expect(/<c:title>[\s\S]*?<a:defRPr sz="(\d+)" b="0">/.exec(chart)?.[1]).toBe("1300");
   });
 
-  it("writes clustered bar series in reverse, so the legend reads in the spec's order; columns keep theirs", async () => {
+  it("writes side-by-side bars in the spec's order, so the first series is the top bar and chart edits find it", async () => {
     const chart = (await (await JSZip.loadAsync(await compileWorkbook(workbookSpec(budgetVsActual)))).file("xl/charts/chart1.xml")?.async("string")) ?? "";
     const series = [...chart.matchAll(/<c:ser><c:idx val="(\d+)"\/><c:order val="(\d+)"\/><c:tx><c:v>(\w+)<\/c:v>/g)].map((m) => [m[3], m[1], m[2]]);
-    // Name, idx (keeps the colour), order.
+    // Name, idx (sets the colour), order.
     expect(series).toEqual([
-      ["Actual", "1", "0"],
-      ["Budget", "0", "1"],
+      ["Budget", "0", "0"],
+      ["Actual", "1", "1"],
     ]);
-    const column = chart.replace('<c:barDir val="bar"/>', '<c:barDir val="col"/>');
-    expect(legendInSeriesOrder(column)).toBe(column);
-    const stacked = chart.replace('<c:grouping val="clustered"/>', '<c:grouping val="stacked"/>');
-    expect(legendInSeriesOrder(stacked)).toBe(stacked);
   });
 
-  withLibreOffice("renders the title on one line and the legend as Budget, Actual", async () => {
+  withLibreOffice("renders the title on one line and the legend with both names", async () => {
     const bytes = await compileWorkbook(workbookSpec(budgetVsActual));
     const { pdf } = await renderToPngs(bytes, "xlsx", { tools: tools!, dpi: 30 });
     const [page] = await pdfWords(pdf, tools!);
@@ -203,7 +198,8 @@ describe("workbook chart title and legend", () => {
     // The legend is the lowest line holding both names.
     const legendY = Math.max(...page!.words.filter((w) => w.text === "Budget").map((w) => w.y0));
     const legend = page!.words.filter((w) => Math.abs(w.y0 - legendY) < 1 && ["Budget", "Actual"].includes(w.text)).sort((a, b) => a.x0 - b.x0);
-    expect(legend.map((w) => w.text)).toEqual(["Budget", "Actual"]);
+    // LibreOffice lists the legend of side-by-side bars from the last series to the first.
+    expect(legend.map((w) => w.text)).toEqual(["Actual", "Budget"]);
   });
 });
 

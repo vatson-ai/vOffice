@@ -346,35 +346,14 @@ export function expandThisRow(formula: string, table: string): string {
  * Horizontal bar charts list categories bottom-up by default, the reverse of the
  * table they plot. Reverse the category axis and keep the value axis at the
  * bottom (it now crosses at the maximum category), so the chart reads top-down.
+ * The series keep the order of the spec, which chart edits rely on. LibreOffice
+ * lists the legend of side-by-side bars from the last series to the first.
  */
 export function topDownBarChart(xml: string): string {
   if (!/<c:barDir val="bar"\/>/.test(xml)) return xml;
   return xml
     .replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (ax) => ax.replace('<c:orientation val="minMax"/>', '<c:orientation val="maxMin"/>'))
     .replace(/<c:valAx>[\s\S]*?<\/c:valAx>/g, (ax) => ax.replace('<c:crosses val="autoZero"/>', '<c:crosses val="max"/>'));
-}
-
-/**
- * Office and LibreOffice list the legend of a clustered horizontal bar chart
- * bottom-up, the order the bars stack on a bottom-up category axis. With the
- * axis turned top-down (`topDownBarChart`) that reads backwards: Budget and
- * Actual came out as "Actual, Budget". Writing the series in reverse order
- * (`<c:order>` renumbered, `<c:idx>` and so the colours kept) puts the legend
- * back in the spec's order; within each cluster the first spec series is then
- * the lower bar. Stacked bars, columns and single series are left alone.
- */
-export function legendInSeriesOrder(xml: string): string {
-  if (!/<c:barDir val="bar"\/>/.test(xml) || !/<c:grouping val="clustered"\/>/.test(xml)) return xml;
-  return xml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (chart) => {
-    const series = chart.match(/<c:ser>[\s\S]*?<\/c:ser>/g) ?? [];
-    if (series.length < 2) return chart;
-    const first = series[0]!;
-    const last = series[series.length - 1]!;
-    const start = chart.indexOf(first);
-    const end = chart.lastIndexOf(last) + last.length;
-    const reversed = [...series].reverse().map((ser, k) => ser.replace(/<c:order val="\d+"\/>/, `<c:order val="${k}"/>`));
-    return chart.slice(0, start) + reversed.join("") + chart.slice(end);
-  });
 }
 
 /**
@@ -644,7 +623,7 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
   }
   for (const path of Object.keys(zip.files).filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(path)!.async("string");
-    const out = styleChart(localizeChart(signedBars(waterfallChart(zeroBaseValueAxis(legendInSeriesOrder(topDownBarChart(exponentChartNumbers(restoreChartText(xml))))))), spec.locale, spec.font?.name));
+    const out = styleChart(localizeChart(signedBars(waterfallChart(zeroBaseValueAxis(topDownBarChart(exponentChartNumbers(restoreChartText(xml)))))), spec.locale, spec.font?.name));
     if (out !== xml) zip.file(path, out);
   }
 

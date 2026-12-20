@@ -367,6 +367,19 @@ describe("update_chart on a workbook chart", () => {
   });
 });
 
+describe("update_chart on side-by-side bars", () => {
+  it("changes the series in the order of the spec and keeps their colours", async () => {
+    const values = [["Region", "Revenue", "Plan", "Forecast"], ["North", 12, 11, 14], ["South", 18, 19, 21]];
+    const cells = values.flatMap((row, r) => row.map((value, c) => ({ ref: `${"ABCD"[c]}${r + 1}`, value })));
+    const series = [{ name: "Revenue", values: "B2:B3", color: "112233" }, { name: "Plan", values: "C2:C3", color: "445566" }];
+    const built = await buildWorkbook({ sheets: [{ name: "Data", cells, charts: [{ type: "bar", title: "Result", anchor: "F2", categories: "A2:A3", series }] }] });
+    if (!built.ok) throw new Error(built.feedback);
+    const r = ok(await editWorkbook(built.bytes, { ops: [{ op: "update_chart", sheet: "Data", chart: "Result", series: [{ values: "Revenue" }, { values: "Forecast" }] }], recalc: "never" }, { tools: null }));
+    const saved = part(r.bytes, "xl/charts/chart1.xml").split("<c:ser>").slice(1);
+    expect(saved.map((s) => [/<c:v>([^<]*)/.exec(s)?.[1], /srgbClr val="(\w+)"/.exec(s)?.[1]])).toEqual([["Revenue", "112233"], ["Forecast", "445566"]]);
+  });
+});
+
 describe("charts over results that an edit on another sheet changes", () => {
   const X = "xl/charts/chart1.xml";
   const numbers = (bytes: Uint8Array, name: string) => [...part(bytes, name).matchAll(/<c:numCache>.*?<\/c:numCache>/gs)].map((m) => [...m[0].matchAll(/<c:v>([^<]*)/g)].map((v) => v[1]));
