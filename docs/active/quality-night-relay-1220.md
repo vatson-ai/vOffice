@@ -14,7 +14,7 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: eleven of thirteen changes are for Excel. The last two are for Word. PowerPoint has no change yet.
+- The work is on the mission, but narrow so far: eleven of fourteen changes are for Excel. The last three are for Word. PowerPoint has no change yet.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -25,13 +25,13 @@
 
 ## Health
 
-2026-12-20 at `d78561f` (`pack:check` at `1a97e36`), run one at a time on Node 26.8.1 (the repository asks for Node 24). All green:
+2026-12-20 at `7a76e07` (`pack:check` at `1a97e36`), run one at a time on Node 26.8.1 (the repository asks for Node 24). All green:
 
 | Gate | Result |
 |---|---|
 | `pnpm verify` | exit 0. Every test passes, 1 skipped in eve-office. No test was skipped or removed on this branch. |
 | `pnpm scorecard` | exit 0. 9/9 briefs pass, none worse than the baseline. |
-| `pnpm validate:ooxml --tests` | exit 0. 0 errors and 0 warnings in 1019 files. |
+| `pnpm validate:ooxml --tests` | exit 0. 0 errors and 0 warnings in 1043 files. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
 
@@ -53,7 +53,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - LibreOffice cannot compute everything Excel can. Before you trust an error from a recalculation of a file made elsewhere, compare it with a recalculation of the file before the edit.
 
 - `validate:ooxml --tests` skips edited files. Write them to a folder and run `node tooling/ooxml-check/run.ts <folder>`.
-- `reviewedDocument()` in `packages/office-edit/__tests__/fixtures.ts` has merged cells, typed numbers and tracked changes. Use it for Word edit tests. `fieldDocument()` has fields and a symbol.
+- `reviewedDocument()` in `packages/office-edit/__tests__/fixtures.ts` has merged cells, typed numbers and tracked changes. Use it for Word edit tests. `fieldDocument()` has fields and a symbol; `fieldDocument(true)` has the same fields in the short form.
 
 ## Backlog
 
@@ -66,7 +66,7 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [x] Issue 33, second part. Merged cells, typed numbers and existing tracked changes in Word, with every Word op. Done in af57690.
 - [x] Word edits lose fields. Done in d78561f.
 - [x] Text across a field is not found. Done in d78561f.
-- [ ] Word fields in the short form (`w:fldSimple`) do not follow the new field rules. From the code, not run yet: a new value stays inside the field, so Word can change it back, and a tracked delete leaves an empty field. `readFields` in `runs.ts` handles only fields made of `w:fldChar`. Reproduce it first.
+- [x] Word fields in the short form (`w:fldSimple`) follow the same rules as other fields. Done in 7a76e07.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Issue 33, third part. Add files saved by LibreOffice to the suite, and the deck ops and row ops in the same before and after comparison. A one-off probe of 17 LibreOffice copies (first text replaced, or A1 set to italic) found nothing wrong.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
@@ -113,6 +113,8 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
   Gates: `pnpm verify`, docs `generate:check` exit 0 (office-edit 112 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1033 files; 27 edited files checked apart, 0 errors. Not checked in Word itself.
 - d78561f Word edits keep fields, symbols and note references. Test first: 14 of 15 new tests failed (the 15th guards link text). Rendered before and after: changing "30" to "14" also struck the cross-reference "2" (tracked) or turned it into plain text, and a rewrite dropped a check mark and made the new word bold; now only the words that change are marked. Text across a field is found, a comment goes around the whole field, and a tracked delete takes the codes along.
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-edit 129 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1019 files; 27 edited files checked apart, 0 errors. Note references were tested with a symbol, not a real footnote. Not checked in Word itself.
+- 7a76e07 Word fields in the short form (`w:fldSimple`) follow the field rules. Test first: the field tests now run on both forms, and 8 failed on the short one. Rendered before and after in LibreOffice: changing the cross-reference "2" to "3" left a "2" on the page, because the field was calculated again, and now shows "3". A page number was changed along with other text, and a tracked delete left an empty field. A field that the edit does not change keeps its bytes; a tracked deletion writes it in the long form, so that its codes can be marked as deleted.
+  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-edit 148 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1043 files; 21 files checked apart (20 edited and their source), 0 errors. Not checked in Word itself.
 
 ## Landed
 
@@ -129,3 +131,4 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - 57d3463 Workbook edits that only set styles or column widths leave formula results alone.
 - af57690 Word edits keep merged rows and write valid tracked changes (issue 33, second part).
 - d78561f Word edits keep fields, symbols and note references.
+- 7a76e07 Word edits treat short fields like any other field.
