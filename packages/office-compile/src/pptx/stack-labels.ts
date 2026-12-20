@@ -17,6 +17,8 @@ const AXIS_HEADROOM = 1.1;
 const FITTING_WEIGHT = 8;
 /** A smaller shift than this is left out, in inches. */
 const MIN_SHIFT_IN = 0.02;
+/** Space between the axis line and the label of a category that is all zero, in inches. */
+const ZERO_GAP_IN = 0.04;
 
 interface StackLabel {
   /** Middle of the segment along the value axis, in inches. */
@@ -125,7 +127,8 @@ function cached(ser: string, tag: "cat" | "val"): string[] {
  * box in the bar's colour. The box only shows where a bar is thinner than its
  * label. Labels of thin neighbours move along the bar until none hides another.
  * A zero has no label, unless its whole category is zero, and a number typed in
- * its place later gets one.
+ * its place later gets one. The label of an all-zero category stands beside the
+ * axis line, on the side of the bars, so it does not cover the category name.
  */
 export function stackLabels(xml: string, frame?: { w: number; h: number }): string {
   return xml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (group) => {
@@ -140,7 +143,12 @@ export function stackLabels(xml: string, frame?: { w: number; h: number }): stri
     const length = frame && (horizontal ? frame.w - Math.min(Math.max(0, ...names), frame.w / 3) - BESIDE_BARS_IN : frame.h - UNDER_COLUMNS_IN);
     // The invisible base of a waterfall has no labels, so its other bars have nothing to collide with.
     const waterfall = series[0]?.includes("<c:v>\u2063</c:v>");
-    const shifts = length && !waterfall ? labelShifts(values, length, grouping === "percentStacked", (v) => (horizontal ? textWidth(formatNumber(v, code), VALUE_LABEL_PT) + LABEL_PADDING_IN : LABEL_H_IN)) : [];
+    const size = (v: number) => (horizontal ? textWidth(formatNumber(v, code), VALUE_LABEL_PT) + LABEL_PADDING_IN : LABEL_H_IN);
+    const shifts = length && !waterfall ? labelShifts(values, length, grouping === "percentStacked", size) : [];
+    const numbers = values.flat();
+    const allUnder = numbers.some((v) => v < 0) && !numbers.some((v) => v > 0);
+    // With no bar above zero LibreOffice starts this label above the line, not on it: a full label length clears the line from both.
+    const zeroShift = allUnder ? -(size(0) + ZERO_GAP_IN) : size(0) / 2 + ZERO_GAP_IN;
     const showsZero = (s: number, cat: number) => values.every((ser) => !ser[cat]) && raw.findIndex((ser) => ser[cat] !== "") === s;
 
     let s = -1;
@@ -159,11 +167,12 @@ export function stackLabels(xml: string, frame?: { w: number; h: number }): stri
       const noZeros = withoutZeros(format);
       const point = (idx: number, body: string, layout = "") => `<c:dLbl><c:idx val="${idx}"/>${layout}${body.replace(/<c:showLeaderLines\b[^>]*\/>/, "")}</c:dLbl>`;
       const points = values[s]!.map((v, idx) => {
-        if (!v) {
-          if (hidesZeros || !noZeros || raw[s]![idx] === "" || showsZero(s, idx)) return "";
+        const onlyZero = showsZero(s, idx);
+        if (!v && (hidesZeros || !onlyZero)) {
+          if (hidesZeros || !noZeros || raw[s]![idx] === "") return "";
           return point(idx, inner.replace(/(<c:numFmt formatCode=")[^"]*/, (_m, head: string) => head + noZeros));
         }
-        const shift = shifts[s]?.[idx];
+        const shift = onlyZero ? zeroShift : shifts[s]?.[idx];
         if (!shift || !frame) return hidesZeros ? point(idx, box(inner)) : "";
         const [x, y] = horizontal ? [shift / frame.w, 0] : [0, -shift / frame.h];
         return point(idx, box(inner), `<c:layout><c:manualLayout><c:x val="${x.toFixed(5)}"/><c:y val="${y.toFixed(5)}"/></c:manualLayout></c:layout>`);

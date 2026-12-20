@@ -90,7 +90,26 @@ describe("zeros in a stack", () => {
 
   it("show once when a whole category is zero", async () => {
     const { series } = await stack([[300, null], [10, 0], [90, 0]]);
-    expect(series.map((s) => s.points.has(1))).toEqual([false, false, true]);
+    // The first series has no number there; the last one hides its zero.
+    expect(series.map((s) => s.points.get(1)).map((label) => label && formatOf(label))).toEqual([undefined, "#,##0", "#,##0;-#,##0;;"]);
+  });
+
+  it.each(["column", "bar"] as const)("stand clear of the axis line and the category name in a %s", async (type) => {
+    const half = (type === "column" ? LABEL_H : DIGIT_W) / 2;
+    for (const stacked of [true, "percent"] as const) {
+      const { shift } = await stack([[300, null], [10, 0], [90, 0]], { type, stacked });
+      expect(shift(1, 1)).toBeGreaterThan(half);
+      expect(shift(1, 1)).toBeLessThan(half + 0.15);
+    }
+    expect((await stack([[300, 0], [-20, 0]], { type })).shift(0, 1)).toBeGreaterThan(half);
+    expect((await stack([[-300, 0], [-20, 0]], { type })).shift(0, 1)).toBeLessThan(-2 * half);
+  });
+
+  it("move by half the width of a long number in a bar", async () => {
+    const { series, shift } = await stack([[300, 0], [10, 0]], { type: "bar", numFmt: '0.0 "thousand EUR"' });
+    expect(shift(0, 1)).toBeGreaterThan(0.4);
+    expect(series[0]!.points.get(1)).toContain("<c:spPr><a:solidFill>");
+    expect(formatOf(series[0]!.points.get(1)!)).toBe("0.0 &quot;thousand EUR&quot;");
   });
 
   it("keep the sign that the format has for them", async () => {
