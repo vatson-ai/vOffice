@@ -22,7 +22,7 @@ import {
 } from "@vatsonai/office-spec";
 import * as X from "wasm-xlsxwriter";
 import { textWidth } from "../pptx/layout";
-import { type ChartSize, defaultRowPx, placeCharts, sheetSizes } from "./geometry";
+import { type ChartSize, defaultRowPx, lastUsedRow, placeCharts, placeNotes, sheetSizes } from "./geometry";
 import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from "./number-formats";
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
@@ -31,7 +31,7 @@ import { DEFAULT_COL_PX, planPrintLayout } from "./print";
 import { FormatCache, resolveStyle, rgb } from "./styles";
 import { expandWaterfalls, WATERFALL_BASE } from "./waterfall";
 import { withWaitingNotes } from "./chart-data";
-import { isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
+import { headerRowHeight, isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
 
 // WorkbookSpec -> .xlsx bytes. wasm-xlsxwriter (rust_xlsxwriter) writes cells,
 // formats, tables, merges, notes, names and native charts; a zip post-pass adds
@@ -107,6 +107,11 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
 
   const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!);
   const { widths, headerLines } = sizes;
+  const placed = placeCharts(sheet, sizes);
+  const notes = placeNotes(sheet, sizes, placed.map((p) => p.box), NOTE_STYLE.fontSize!, ctx.spec.font!.size!);
+  for (const n of notes.notes) {
+    if (n.lines > 1) sizes.heights.set(n.row, Math.max(sizes.heights.get(n.row) ?? 0, headerRowHeight(n.lines, NOTE_STYLE.fontSize!)));
+  }
   for (const [col, width] of widths) ws.setColumnWidth(col, width);
   for (const [row, height] of sizes.heights) ws.setRowHeight(row, height);
   for (const c of sheet.columns ?? []) {
@@ -200,15 +205,13 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   }
 
   for (const table of sheet.tables ?? []) writeTable(ws, table, ctx, (headerLines.get(table) ?? 1) > 1);
-  // Notes go one free row under everything the sheet holds; a chart anchored at or below them moves down.
-  // Notes that would fall past the last row of the grid (1 048 576 rows) are left out.
-  const notesAt = sheet.notes?.length ? lastUsedRow(sheet) + 2 : Number.POSITIVE_INFINITY;
-  (sheet.notes ?? []).forEach((text, k) => {
-    if (notesAt + k < 1_048_576) ws.writeStringWithFormat(notesAt + k, 0, text, formats.get(NOTE_STYLE));
-  });
+  for (const n of notes.notes) {
+    const fmt = formats.get(n.lines > 1 ? { ...NOTE_STYLE, wrap: true, valign: "top" } : NOTE_STYLE);
+    if (n.lines > 1 && n.endCol > 0) ws.mergeRange(n.row, 0, n.row, n.endCol, "", fmt);
+    ws.writeStringWithFormat(n.row, 0, n.text, fmt);
+  }
   const shift = (sheet.notes?.length ?? 0) + 1;
-  const placed = placeCharts(sheet, sizes);
-  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notesAt ? shift : 0));
+  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notes.at ? shift : 0));
 }
 
 /** A note line under the sheet's tables: small, italic, grey. */
@@ -246,15 +249,6 @@ export function defaultFreeze(sheet: SheetSpec): { rows: number; cols: number } 
   const header = Math.min(...tableHeaders, loose >= 0 ? loose : Number.POSITIVE_INFINITY);
   if (!Number.isFinite(header) || header > 10) return undefined;
   return lastUsedRow(sheet) - header > FREEZE_AFTER_ROWS ? { rows: header + 1, cols: 0 } : undefined;
-}
-
-/** The last row (0-based) any cell, table (with its totals row) or merge uses; -1 for an empty sheet. */
-export function lastUsedRow(sheet: SheetSpec): number {
-  let last = -1;
-  for (const c of sheet.cells) last = Math.max(last, parseCellRef(c.ref)!.row);
-  for (const t of sheet.tables ?? []) last = Math.max(last, parseCellRef(t.at)!.row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0));
-  for (const m of sheet.merges ?? []) last = Math.max(last, parseRangeRef(m)!.end.row);
-  return last;
 }
 
 /** How far down a header looks for the first filled cell of its column. */

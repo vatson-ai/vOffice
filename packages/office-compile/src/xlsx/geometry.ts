@@ -223,3 +223,56 @@ export function placeCharts(sheet: SheetSpec, sizes: SheetSizes): { size: ChartS
     return { size, box: chartBox(chart, size, sizes) };
   });
 }
+
+/** The last row (0-based) any cell, table (with its totals row) or merge uses; -1 for an empty sheet. */
+export function lastUsedRow(sheet: SheetSpec): number {
+  let last = -1;
+  for (const c of sheet.cells) last = Math.max(last, parseCellRef(c.ref)!.row);
+  for (const t of sheet.tables ?? []) last = Math.max(last, parseCellRef(t.at)!.row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0));
+  for (const m of sheet.merges ?? []) last = Math.max(last, parseRangeRef(m)!.end.row);
+  return last;
+}
+
+/** More lines than this beside a chart read as a column of text: the notes go below the chart instead. */
+const MAX_NOTE_LINES = 4;
+
+export interface PlacedNote {
+  text: string;
+  /** 0-based row. */
+  row: number;
+  /** Lines the note wraps onto; 1 when it runs on one line. */
+  lines: number;
+  /** Last column (0-based) a wrapped note spans. */
+  endCol: number;
+}
+
+/**
+ * Where the sheet's notes go: one free row under everything the sheet holds.
+ * A note that would run under a chart wraps over the columns left of it; when
+ * those are too narrow, all notes go below that chart. `at` is the first note
+ * row: a chart anchored at or below it moves down to make room.
+ */
+export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly RangeAddress[], notePt: number, fontPt: number): { at: number; notes: PlacedNote[] } {
+  const texts = sheet.notes ?? [];
+  if (!texts.length) return { at: Number.POSITIVE_INFINITY, notes: [] };
+  const hidden = new Set((sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase())));
+  let at = lastUsedRow(sheet) + 2;
+  for (;;) {
+    let below = at;
+    const notes = texts.map((text, k): PlacedNote => {
+      const row = at + k;
+      const beside = charts.filter((c) => c.start.row < at && c.end.row >= row);
+      const endCol = Math.min(...beside.map((c) => c.start.col)) - 1;
+      const oneLine = { text, row, lines: 1, endCol: 0 };
+      if (!beside.length) return oneLine;
+      const free = span(0, endCol + 1, (c) => (hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
+      const need = labelWidth(text, notePt, false, fontPt);
+      if (need <= free) return oneLine;
+      const lines = Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));
+      if (free <= 1 || lines > MAX_NOTE_LINES) below = Math.max(below, ...beside.map((c) => c.end.row + 2));
+      return { text, row, lines, endCol };
+    });
+    if (below === at) return { at, notes: notes.filter((n) => n.row < 1_048_576) };
+    at = below;
+  }
+}
