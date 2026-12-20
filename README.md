@@ -1,4 +1,13 @@
-<h1 align="center">vOffice</h1>
+<p align="center">
+  <img src="docs/assets/brand/cover.jpg" alt="vOffice. Send a file they can edit. A hand holds an orange paper plane against a blue evening sky." width="100%">
+</p>
+
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/voffice-dark.svg">
+    <img src="docs/assets/brand/voffice-light.svg" alt="vOffice" height="56">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>Office files for the AI products you build.</strong><br>
