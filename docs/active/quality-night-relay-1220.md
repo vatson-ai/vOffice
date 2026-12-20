@@ -21,13 +21,14 @@
 - **Drift, seen at `23bcad3`, now turned.** The six fixes before it were all about saved results in edited Excel files, and treated rarer and rarer cases. The backlog puts visible faults near the top and groups the rare cases at the end.
 - Every check on pull request 63 is green at `23bcad3`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: of thirty-four changes, twenty-three are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
+- The work is on the mission, but narrow so far: of thirty-five changes, twenty-four are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - In an Excel row with a wrapped remark, every cell now starts at the top, unless the spec sets `valign` to middle or bottom. Figures after a wrapped label stay on its last line, as in a statement. Checked in LibreOffice, not in Excel.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
 - That now includes formulas that hide the failure with `IFERROR`. Formulas that read a kept result, new ones too, are computed from it. The warning names only the cells that LibreOffice cannot compute, and says that results over them can be old. Such an edit can take two more LibreOffice runs, about 4 seconds here.
 - A workbook edit now refuses to write a value into a cell that an array formula or a data table in another cell fills, as Excel does for array formulas. Before, the write passed, and the next calculation replaced the value. An edit of a workbook with dynamic arrays (`FILTER`, `SORT`) also asks Excel to recalculate on open. Not checked in Excel itself.
+- An edit of a workbook with dynamic arrays (`FILTER`, `SORT`) now changes how many cells they fill, as Excel does. Each such edit takes one more LibreOffice run, and two when a size changes: about 4 seconds instead of 1.3 here. Not checked in Excel itself.
 - An edit that would cut an array formula or a data table is now refused, as I expect Excel to do: a row insert or delete through it, or a write over its first cell alone. `set_range` over all of its cells replaces it. Edits that passed before can now fail with a clear message. Not checked in Excel itself.
 - A Word table row added after a label merged over several rows now goes under the whole group; before, it took the other rows over. Checked against the Office schemas and in LibreOffice, not in Word.
 - A Word edit that changes the value of a calculated field (a cross-reference, a date) now replaces the field with plain text and warns. Otherwise Word calculates the field again and silently undoes the edit. Links and tables of contents keep their field. `replace_text` skips a match that is only a page number. Say so if you want fields never removed. Not checked in Word itself.
@@ -54,7 +55,7 @@
 | `pnpm pack:check` | exit 0. 10 packages. |
 | Checks on pull request 63 | All green at `23bcad3`, CodeQL included (0 open alerts). |
 
-At `7670ecd` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request were still running for `a57e55b` when this was written; the last green run seen is `484f2fb`.
+At `7670ecd` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request are all green for `b511ff0`.
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -94,6 +95,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - `chartPalette` also colours Excel charts and fills the theme accents of a new deck. A change to it shows in the theme part, so test both.
 - `chartPageBreaks` in `xlsx/geometry.ts` follows the pages of the print, and `pagePx` from `planPrintLayout` is the sheet height one page holds. Use both for other page break work, such as notes alone on the last page.
 - In a sheet, `<brk id="10">` is a break above row 11. A break belongs to the row under it.
+- `fitDynamicArrays` in office-edit `xlsx/spill.ts` asks LibreOffice for `ROWS` and `COLUMNS` of each dynamic array in a copy of the file. LibreOffice itself never changes the range of an array.
 
 ## Backlog
 
@@ -104,7 +106,7 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [x] Side-by-side bars in Excel charts start with the first series, and chart edits find the right one (`1050ccc`).
 - [x] Short cells beside a wrapped remark start at the top (`372926a`).
 - [x] Charts in a long Excel sheet start on a new page when a page edge would cut them (`7670ecd`).
-- [ ] A dynamic array that now needs fewer cells saves `#N/A`. Reproduced: `FILTER(B2:B4,B2:B4>0)` over C2:C4, with B3 set to 0, saves `#N/A` in C4 and in the total, and warns about both. Excel would shrink the array to two cells and give a total. Shrink the saved range to what the formula returns. Take care not to drop a real `#N/A`, and compute again what reads the array.
+- [x] A dynamic array in an edited workbook takes the size of its new result, smaller or larger (`07342e3`).
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
 - [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
 - [ ] A remark right of a formula without a number format touches the figure. Seen: `C4` is `=C2+C3`, `D4` is a remark, and the print reads "12800Plan figures". Right of a typed number the remark gets an indent; `isFigureCell` in `xlsx/compile.ts` does not count such a formula as a figure. Use the computed value if it is known at that point; a formula can also return text.
@@ -127,7 +129,7 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [ ] R32. Make the approval bands in the EUR fixture disjoint, and check 500, 500.01, 5,000 and 5,000.01 EUR.
 - [ ] R40. Measure whether the marker copy can replace the second workbook render.
 - [ ] The committed files and previews in `examples/files` were last made in #56, before this branch, so they show the old look. `pnpm examples` and `pnpm examples --respec` make them again without a model call. Look at each picture before the commit; the run also changes many binary files, so do it last.
-- [ ] Rare cases in edited Excel files, none reproduced yet. (a) `set_cell` with a new formula on a one-cell array formula (`{=SUM(A1:A3*B1:B3)}`) writes a plain formula, and Excel may then read one row only; keep it an array formula if the result differs. (b) A function that LibreOffice knows but cannot work out (`callsUnknown` is false) does not count as a source, so old formulas over it keep their saved results. (c) `restsOnUncomputed` does not follow `INDIRECT` or `OFFSET`. (d) `rename_sheet` may leave `Calc!SomeName` with the old sheet name in charts and formulas: `rewriteFormula` only finds cell ranges.
+- [ ] Rare cases in edited Excel files, none reproduced yet. (a) `set_cell` with a new formula on a one-cell array formula (`{=SUM(A1:A3*B1:B3)}`) writes a plain formula, and Excel may then read one row only; keep it an array formula if the result differs. (b) A function that LibreOffice knows but cannot work out (`callsUnknown` is false) does not count as a source, so old formulas over it keep their saved results. (c) `restsOnUncomputed` does not follow `INDIRECT` or `OFFSET`. (d) A dynamic array that reads the cells of another one is sized once, before the other changes, so its size can be one edit behind. (e) A dynamic array that cannot grow because a cell is in use keeps its first rows without a warning; Excel shows `#SPILL!`. (f) `rename_sheet` may leave `Calc!SomeName` with the old sheet name in charts and formulas: `rewriteFormula` only finds cell ranges.
 
 ## Iteration log
 
@@ -135,16 +137,18 @@ The last five. Older ones are one line each under "Landed".
 
 For each of them `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in Excel itself. The notes on `validate:ooxml --tests` are from the time of each change; it passed for the whole branch at `23bcad3`, but it does not see edited files.
 
-- 20661b9 Excel charts keep the sign of bars under zero. Before, LibreOffice drew -40 as a bar to the right with the label 40, although the file had the right number: the series had no `invertIfNegative`. Names beside horizontal bars now stand at the edge of the chart, not over the bars. Series 3 and up, and pie slices, take the deck colours; a template keeps its own. Seven of the first eight new tests failed first; the two for pies came with the code. Three pages with twelve charts rendered before and after and compared. All gates exit 0, `validate:ooxml --tests` too (1661 files, 0 errors).
 - 91296dd Excel pies and doughnuts show percent shares, by default with at most 8 slices. Before, they had no labels and `showValues: true` did nothing. The text is dark on a white box, so it reads on every slice. LibreOffice moves thin shares of a pie outside, clear of each other. A doughnut hides shares under 3%, through the number format. All five new tests failed first; one was then rewritten, because the engine leaves out the default `bestFit`. Sixteen charts rendered and looked at. All gates exit 0, `validate:ooxml --tests` too (1659 files, 0 errors). A pie from a template was not rendered.
 - 1050ccc Side-by-side bars in Excel charts start with the first series. Before, "Plan" stood above "Revenue", and `update_chart` with the series Revenue and Forecast gave Revenue the colour of Plan, because the file had the series in reverse. All three tests failed first; one is an old render test whose expected legend order in LibreOffice is now "Actual, Budget". Four charts rendered before and after: bars follow the table, stacked bars are unchanged, the LibreOffice legend runs backwards. All gates exit 0, `validate:ooxml --tests` too (1641 files, 0 errors).
 - 372926a Short cells start at the top beside a wrapped remark in Excel. Before, "Late supply" and "Operations" stood beside the last of six remark lines. It also covers remarks that the spec wraps, and table cells beside one. An indent lost by top alignment ("90second source") is back. Five of six new tests failed first; the sixth guards headers and statement rows. Four sheets rendered before and after. All gates exit 0, `validate:ooxml --tests` too (1676 files, 0 errors).
 - 7670ecd A page edge no longer cuts an Excel chart in the print. Before, eight pies under a table printed with the second row cut in half, and two of three other sheets had a cut chart. The break goes above the chart, its heading and the charts beside it. An edit that adds or deletes rows keeps the break over its row; before, deleting the empty row above lost it. Six of seven new compile tests failed without the fix, and so did the edit test; the seventh guards sheets that need no break. Four sheets rendered before and after on A4, and after on Letter. All gates exit 0, `validate:ooxml --tests` too (1688 files, 0 errors), and an edited copy passes the schema check.
 
+- 07342e3 A dynamic array in an edited workbook takes the size of its new result. Before, a `FILTER` with two rows left saved `#N/A` in the spare cell and the total. With one row left it repeated the value in every cell: a total of 900 instead of 300, without a warning. It also grows again, but never over a cell in use. Three of the first four tests failed first, one of them through a fault in its fixture, now corrected. The two tests for growth came with the code; a separate run had shown that fault. One of three edited sheets rendered before and after. `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The three edited files pass the schema check; `validate:ooxml --tests` was not run, because it does not see edited files.
+
 ## Landed
 
 The five commits in the log above have landed too.
 
+- 20661b9 Excel charts keep the sign of bars under zero, with names clear of the bars and the deck colours.
 - 220bcde Charts that read a defined name or a list of ranges are refreshed by a workbook edit.
 - 7fd6c35 Charts over results on another sheet are refreshed by a workbook edit, and keep numbers that were lost before.
 - 535d78b Workbook edits keep array formulas and data tables whole.
