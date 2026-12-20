@@ -14,7 +14,7 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: eleven of nineteen changes are for Excel, three for Word and five for PowerPoint. Deck items are now first in the backlog.
+- The work is on the mission, but narrow so far: eleven of twenty changes are for Excel, three for Word and six for PowerPoint. Deck items are now first in the backlog.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -26,6 +26,7 @@
 - Value labels inside stacked and waterfall deck bars now have a fill in the colour of their bar. If someone recolours a bar in PowerPoint, the label keeps the old colour until they change it too. Checked in LibreOffice, not in PowerPoint.
 - The share of a thin pie or doughnut slice now stands outside the chart on a small box in the slice colour. Its place is saved in the file, so it does not follow when someone changes the numbers in PowerPoint. Checked in LibreOffice, not in PowerPoint: look at one such pie there.
 - Labels of thin neighbours in a stacked deck chart are now moved apart along the bar. Their place is saved in the file, so it does not follow when someone changes the numbers in PowerPoint. A zero in a stack has no label any more. Checked in LibreOffice, not in PowerPoint.
+- Horizontal bar charts on slides now read from top to bottom, first category and first series on top. LibreOffice still prints the legend of side-by-side bars in reverse ("Plan, Revenue"). I left that: the cure is to save the series in reverse order, and then a later chart edit would give each series the colour and place of another. Check in PowerPoint whether the legend reads "Revenue, Plan" there.
 - `@vatsonai/office-render` now exports `formatNumber`, because the deck compiler needs the printed width of a number. It is a small addition to the public API of that package. Say so if you want it kept internal.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
 
@@ -63,6 +64,8 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - `reviewedDocument()` in `packages/office-edit/__tests__/fixtures.ts` has merged cells, typed numbers and tracked changes. Use it for Word edit tests. `fieldDocument()` has fields and a symbol; `fieldDocument(true)` has the same fields in the short form.
 - The middle of a slice (`ctr`) is the safe start for a moved pie label. LibreOffice places `outEnd` and `inEnd` labels unevenly.
 - `frames` in `pptx/post-pass.ts` has the size of each chart on its slide. A label offset in the file counts from the label's normal place, as a share of the chart frame.
+- `update_chart` in office-edit matches series by their order in the file. Keep that order equal to the spec.
+- On a turned category axis (`maxMin`) the label position "low" of the value axis means the top. Use `nextTo` with a crossing at `max`.
 - `chartPalette` also fills the theme accents of a new deck. A change to it shows in the theme part, so test both.
 
 ## Backlog
@@ -74,12 +77,14 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [x] Value labels inside waterfall and stacked bars that suit the colour of their bar.
 - [x] Shares of thin pie and doughnut slices: none missing, none over each other.
 - [x] Thin neighbours in a stacked deck chart hide each other's label, and a zero prints a "0" on a small box.
-- [ ] A horizontal bar chart on a slide shows its categories from bottom to top, so the first one in the spec is last, and its legend is reversed ("Plan, Revenue"). Try a reversed category axis and check that the value axis stays at the bottom.
+- [x] Horizontal bar charts on slides read from top to bottom, with category names clear of bars under zero.
 - [ ] When every value of a category in a stack is zero, its one "0" sits on the axis line and touches the category name. Seen in a 100% column chart. Move it above the line; `labelShifts` in `pptx/stack-labels.ts` skips zeros.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
 - [ ] Excel charts may have near-twin greys: `SERIES_COLORS` in `xlsx/compile.ts` has 7A8FA6 and 9CA3AF as series 3 and 4. Seen in the code, not in a render. `chartPalette` in `pptx/layout.ts` has the rule.
 - [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
+- [ ] Excel bar charts with values under zero may print their category names over the bars, as slides did before `1753fd8`. Not reproduced yet. Check `tickLblPos` of the category axis, and look at columns too.
+- [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R15. Native charts with several series, negative values and long categories keep their values, units and labels.
@@ -101,10 +106,8 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 ## Iteration log
 
-The last five. Older ones are one line each under "Landed"; their full entries are in this file at `d0c3619`.
+The last five. Older ones are one line each under "Landed"; their full entries are in this file at `c011125`.
 
-- c24e8f3 Deck charts keep slim bars and level category names (R13). Test first: 6 of 9 new tests failed for the right reason. Rendered 16 slides in 16:9 and 4:3 before and after: one column was 6.7 inches wide and is now 2, two bars were 1.4 inches thick and are now 0.8, and six long region names beside a key figure were tilted over half of the chart and now stand level on up to four lines. Names that do not fit level are left to the program as before. Number slides with one and two figures needed no change.
-  Gates: `pnpm verify`, docs `generate:check` exit 0 (office-compile 395 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1108 files. Not checked in PowerPoint itself. LibreOffice hyphenates some level names.
 - aa0be00 Deck chart colours can be told apart. Test first: 7 of 9 new tests failed on colours, then 6 more on slice labels. A blend too close to an earlier colour now gives way to another one. Compared 12 themes as swatches and rendered 18 slides in three of them before and after: "Nordics" and "Central Europe" were both dark blue in lines, columns and legend, and a doughnut of ten used four colours twice; now all differ. The light third slice made its white share harder to read, so each share is now dark or white to suit its slice.
   Gates: `pnpm verify`, docs `generate:check` exit 0 (office-compile 410 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1237 files. Not checked in PowerPoint itself.
 - 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar. Finished from an iteration that a usage limit cut off. Test first: 19 of 20 new tests failed (the last guards side-by-side columns). Rendered 8 slides before and 9 after: "420" on dark blue and "20" on black could not be read, and now can. A label larger than its bar sits on a box in the bar's colour, so "-8" under a thin red step reads as part of it. Thin neighbours still collide, see the backlog.
@@ -113,6 +116,8 @@ The last five. Older ones are one line each under "Landed"; their full entries a
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 442 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1457 files, and 0 in the rendered decks. An older colour test now reads the text colour, because the box colour comes first in the file. Not checked in PowerPoint itself.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none. Test first: 8 of 8 new tests failed. Rendered 9 slides before, and 15 in 16:9 and 6 in 4:3 after: on a column of 400, 6 and 5 only the "5" could be read, and a column with two zeros had two "0" boxes. Now up to four thin values in a row read in order, in columns, bars, 100% stacks and under zero. Waterfalls look the same.
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 450 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1559 files, and 0 in the rendered decks. Not checked in PowerPoint itself. Positions come from an estimate of the plot size, so gaps vary a little.
+- 1753fd8 Horizontal bar charts on slides read from top to bottom. Test first: 4 of 6 new tests failed (the others guard columns and the series order). Rendered 12 slides in 16:9 before and after, and 12 in 4:3 after: "North", first in the spec, was the lowest bar and is now the top one, with Revenue above Plan; the value axis stays at the bottom. Grey names printed on dark bars under zero now stand at the left edge.
+  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 456 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1596 files and the known "History" warning; 0 in the rendered decks. Not checked in PowerPoint itself. The legend of side-by-side bars is still reversed in LibreOffice.
 
 ## Landed
 
@@ -135,3 +140,4 @@ The last five. Older ones are one line each under "Landed"; their full entries a
 - 3f5bc4a Deck value labels that can be read inside stacked and waterfall bars.
 - 9572bfd Deck pies and doughnuts show the share of every thin slice.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none.
+- 1753fd8 Deck bar charts read from top to bottom, with names clear of bars under zero.
