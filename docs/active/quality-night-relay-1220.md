@@ -14,7 +14,7 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: eleven of sixteen changes are for Excel, three for Word and two for PowerPoint. Deck items are now first in the backlog.
+- The work is on the mission, but narrow so far: eleven of seventeen changes are for Excel, three for Word and three for PowerPoint. Deck items are now first in the backlog.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -23,6 +23,7 @@
 - `validate:ooxml --tests` does not see files made by office-edit: its hook only catches files zipped by JSZip. That is how tracked changes in a wrong order stayed unnoticed. The fix is in `tooling`, outside the scope of this run. Do you want it?
 - Deck charts with few bars now have slimmer bars, and long category names stay level. Checked in LibreOffice and against the Office schemas, not in PowerPoint.
 - Deck charts have new colours from the third series on, and the theme accents 3 to 6 of a new deck follow them. The first two stay the accents of the spec. Look at one deck to see if you like them. Checked in LibreOffice, not in PowerPoint.
+- Value labels inside stacked and waterfall deck bars now have a fill in the colour of their bar. If someone recolours a bar in PowerPoint, the label keeps the old colour until they change it too. Checked in LibreOffice, not in PowerPoint.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
 
 ## Health
@@ -65,8 +66,9 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 - [x] R13. Deck chart and number proportions. Rendered 16 slides in both aspect ratios; bar widths and tilted names are fixed, and the other faults seen are the next three items.
 - [x] Deck chart colours that can be told apart, with readable shares on pie and doughnut slices.
-- [ ] Value labels in a waterfall and in stacked columns are always dark text, also on grey, green, red and dark blue bars. Choose the colour per series with `textOn`, as `sliceLabels` in `pptx/post-pass.ts` does for slices. Read the code for stacked columns first: only the waterfall was seen in a render.
+- [x] Value labels inside waterfall and stacked bars that suit the colour of their bar.
 - [ ] The share of a small dark pie slice is missing in the render. Seen: a pie of 60, 30, 5, 2, 2 and 1 shows "2%" in dark text outside the light slice, and nothing for the dark slices beside it. Their labels are white, so outside the pie they are probably white on white. In a doughnut the labels of 2% and 1% overlap.
+- [ ] Thin neighbours in a stacked deck chart hide each other's label, and a zero prints a "0" on a small box. Seen: segments of 6 and 5 on top of 400 show only the "5"; a stack with two zeros shows two "0" boxes. Before the boxes, the two numbers were printed over each other. Try to leave out the label of a zero and of a segment too thin to hold it, without losing the value for the reader.
 - [ ] A horizontal bar chart on a slide shows its categories from bottom to top, so the first one in the spec is last, and its legend is reversed ("Plan, Revenue"). Try a reversed category axis and check that the value axis stays at the bottom.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
@@ -94,8 +96,6 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 The last five. Older ones are one line each under "Landed"; their full entries are in this file at `66a940e`.
 
-- af57690 Word edits keep merged rows and tracked changes right. Found by running every Word op on a hand-made reviewed contract: 23 schema errors, now 0. Test first: 6 new tests failed. Rendered before and after: a row "South" added after "North", merged over three months, took over February and March; now it sits under all three. A copied row kept another author's insertion mark, and "Smith & Co" lost its "&" in deletions.
-  Gates: `pnpm verify`, docs `generate:check` exit 0 (office-edit 112 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1033 files; 27 edited files checked apart, 0 errors. Not checked in Word itself.
 - d78561f Word edits keep fields, symbols and note references. Test first: 14 of 15 new tests failed (the 15th guards link text). Rendered before and after: changing "30" to "14" also struck the cross-reference "2" (tracked) or turned it into plain text, and a rewrite dropped a check mark and made the new word bold; now only the words that change are marked. Text across a field is found, a comment goes around the whole field, and a tracked delete takes the codes along.
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-edit 129 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1019 files; 27 edited files checked apart, 0 errors. Note references were tested with a symbol, not a real footnote. Not checked in Word itself.
 - 7a76e07 Word fields in the short form (`w:fldSimple`) follow the field rules. Test first: the field tests now run on both forms, and 8 failed on the short one. Rendered before and after in LibreOffice: changing the cross-reference "2" to "3" left a "2" on the page, because the field was calculated again, and now shows "3". A page number was changed along with other text, and a tracked delete left an empty field. A field that the edit does not change keeps its bytes; a tracked deletion writes it in the long form, so that its codes can be marked as deleted.
@@ -104,6 +104,8 @@ The last five. Older ones are one line each under "Landed"; their full entries a
   Gates: `pnpm verify`, docs `generate:check` exit 0 (office-compile 395 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1108 files. Not checked in PowerPoint itself. LibreOffice hyphenates some level names.
 - aa0be00 Deck chart colours can be told apart. Test first: 7 of 9 new tests failed on colours, then 6 more on slice labels. A blend too close to an earlier colour now gives way to another one. Compared 12 themes as swatches and rendered 18 slides in three of them before and after: "Nordics" and "Central Europe" were both dark blue in lines, columns and legend, and a doughnut of ten used four colours twice; now all differ. The light third slice made its white share harder to read, so each share is now dark or white to suit its slice.
   Gates: `pnpm verify`, docs `generate:check` exit 0 (office-compile 410 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1237 files. Not checked in PowerPoint itself.
+- 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar. Finished from an iteration that a usage limit cut off. Test first: 19 of 20 new tests failed (the last guards side-by-side columns). Rendered 8 slides before and 9 after: "420" on dark blue and "20" on black could not be read, and now can. A label larger than its bar sits on a box in the bar's colour, so "-8" under a thin red step reads as part of it. Thin neighbours still collide, see the backlog.
+  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 430 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1358 files, and 0 in the rendered deck. Not checked in PowerPoint itself.
 
 ## Landed
 
@@ -123,3 +125,4 @@ The last five. Older ones are one line each under "Landed"; their full entries a
 - 7a76e07 Word edits treat short fields like any other field.
 - c24e8f3 Deck charts keep slim bars and level category names (R13).
 - aa0be00 Deck chart colours that can be told apart, with readable shares on slices.
+- 3f5bc4a Deck value labels that can be read inside stacked and waterfall bars.
