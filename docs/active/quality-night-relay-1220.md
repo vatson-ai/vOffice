@@ -15,10 +15,11 @@
 ## For the founder
 
 - **Excel charts with values under zero were wrong in LibreOffice until `20661b9`.** A loss of 40 was drawn and labelled as a gain of 40. The numbers in the files were right, and Excel was not checked. Files made earlier keep the fault until they are made again. Default colours from the third series on, and of pies, changed too: look at one workbook.
+- Excel pies and doughnuts with at most 8 slices now show percent shares on small white boxes; `showValues: false` turns them off. Slices under 3% of a doughnut get no label. Checked in LibreOffice, not in Excel: look there at a pie with thin slices, and whether a hidden share leaves an empty white box on a doughnut.
 - **Drift, seen at `23bcad3`, now turned.** The six fixes before it were all about saved results in edited Excel files, and treated rarer and rarer cases. The backlog puts visible faults near the top and groups the rare cases at the end.
 - Every check on pull request 63 is green at `23bcad3`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: of twenty-eight changes, seventeen are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
+- The work is on the mission, but narrow so far: of thirty-one changes, twenty are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -50,7 +51,7 @@
 | `pnpm pack:check` | exit 0. 10 packages. |
 | Checks on pull request 63 | All green at `23bcad3`, CodeQL included (0 open alerts). |
 
-At `20661b9` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request were green for `021dec8`, the commit before it.
+At `91296dd` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request were green for `9ffe73e`, the commit before it.
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -84,6 +85,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - On a turned category axis (`maxMin`) the label position "low" of the value axis means the top. Use `nextTo` with a crossing at `max`.
 - LibreOffice centres the label of a zero on the axis line, but starts it half a label outside the line when every bar is under zero. Render both cases when you move such a label.
 - A bar series needs `<c:invertIfNegative val="0"/>`. Without it LibreOffice 26.2 drops the sign of the bar and of its label. Include values under zero in each chart render.
+- A label format such as `[<0.03]"";0%` hides thin shares and follows later edits. Prefer it to fixed label places in Excel charts, where people change the numbers.
 - `chartPalette` also colours Excel charts and fills the theme accents of a new deck. A change to it shows in the theme part, so test both.
 
 ## Backlog
@@ -91,9 +93,10 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
 - [x] Look of Excel charts: values under zero, names over bars and near-twin greys (`20661b9`).
-- [ ] An Excel pie or doughnut shows no shares, and `showValues: true` on one is ignored without a message (`valueLabels` in `xlsx/compile.ts` returns nothing for them). Seen in the render of a four-slice pie: a reader cannot tell 28 from 31. Print percent labels as decks do; `pptx/round-chart.ts` has the rules for thin slices.
+- [x] Percent shares on Excel pies and doughnuts (`91296dd`).
 - [ ] Side-by-side bars in an Excel chart start with the last series: "Plan" stands above "Revenue", while the legend and the table say "Revenue, Plan". `legendInSeriesOrder` in `xlsx/post-pass.ts` reverses the series on purpose, for the legend in LibreOffice. Decks chose the other way in `1753fd8`. Pick one rule for both, and check that a chart edit still finds the right series.
 - [ ] A row with a long wrapped remark shows its short cells at the bottom edge. Seen: "Late supply" and "Operations" sit beside the last of six remark lines. Try top alignment for the whole row when no cell sets its own. Titles of 13 pt and more still run on one line past the page.
+- [ ] A chart in a long Excel sheet is cut by a page break. Seen: eight pies under a table of 8 rows, two per row and 17 rows apart; the print cuts the second row of pies in half and puts their legends on page 2. `print.ts` sets the pages. Try a row break above a chart that would cross the edge. Do not shrink the print below a readable size.
 - [ ] A dynamic array that now needs fewer cells saves `#N/A`. Reproduced: `FILTER(B2:B4,B2:B4>0)` over C2:C4, with B3 set to 0, saves `#N/A` in C4 and in the total, and warns about both. Excel would shrink the array to two cells and give a total. Shrink the saved range to what the formula returns. Take care not to drop a real `#N/A`, and compute again what reads the array.
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
 - [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
@@ -122,16 +125,17 @@ The last five. Older ones are one line each under "Landed".
 
 For each of them `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in Excel itself. The notes on `validate:ooxml --tests` are from the time of each change; it passed for the whole branch at `23bcad3`, but it does not see edited files.
 
-- 535d78b Workbook edits keep array formulas and data tables whole. Before, a row insert inside `{=B2:B4*2}` put a second formula and a 0 into the table and the chart, a delete or a write over its first cell left plain numbers, and an insert above a data table turned its saved 10 and 20 into 50 and 50. Now the first three are errors that say what to do, and the input cell of the data table follows. 13 of 14 new tests failed first. Five pages rendered. The two edited files pass the schema check; `validate:ooxml --tests` was not run.
 - d3e040d Workbook edits fill array formula cells that the file does not contain. Before, with only C2 of `{=B2:B4*2}` in the file, C3 and C4 stayed missing beside a total of 2600 and the chart had one point; now 1800 and 200 are saved and the chart has three. A row inserted inside `SORT` had the same gap. Two of three new tests failed first; the third guards a kept add-in array. Two pages rendered before and after: equal, because LibreOffice computes arrays again on open, so the proof is the saved file. Seven edited files pass the schema check; `validate:ooxml --tests` was not run.
 - 7fd6c35 A workbook edit refreshes charts whose numbers rest on an edited cell of another sheet. Before, with `Input!B1` set from 2 to 5, the cells showed 50 and 100 but the saved chart kept 20 and 40. It also stops a wipe found on the way: a chart that reads `Calc!SomeName` or `Calc!$B:$B` lost its saved numbers when that sheet was edited. Two of three new tests failed first; the third guards charts that must not change. One page rendered before and after: equal, because LibreOffice rebuilds charts on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 - 220bcde A workbook edit refreshes charts that read a defined name or a list of ranges. Before, with `[0]!Vals` or `(Calc!$B$2,Calc!$B$3)` as the series and `Input!B1` set from 2 to 5, the cells showed 50 and 100 but the saved chart kept 20 and 40, with no warning. A chart over whole columns or a name with a formula (`OFFSET`) keeps its numbers, and the edit now warns and names the chart. Seven of eight new tests failed first; the eighth guards names that are missing, broken, constant or in another workbook. One page rendered before and after, and once with the old chart numbers: LibreOffice rebuilds the chart on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 - 20661b9 Excel charts keep the sign of bars under zero. Before, LibreOffice drew -40 as a bar to the right with the label 40, although the file had the right number: the series had no `invertIfNegative`. Names beside horizontal bars now stand at the edge of the chart, not over the bars. Series 3 and up, and pie slices, take the deck colours; a template keeps its own. Seven of the first eight new tests failed first; the two for pies came with the code. Three pages with twelve charts rendered before and after and compared. All gates exit 0, `validate:ooxml --tests` too (1661 files, 0 errors).
+- 91296dd Excel pies and doughnuts show percent shares, by default with at most 8 slices. Before, they had no labels and `showValues: true` did nothing. The text is dark on a white box, so it reads on every slice. LibreOffice moves thin shares of a pie outside, clear of each other. A doughnut hides shares under 3%, through the number format. All five new tests failed first; one was then rewritten, because the engine leaves out the default `bestFit`. Sixteen charts rendered and looked at. All gates exit 0, `validate:ooxml --tests` too (1659 files, 0 errors). A pie from a template was not rendered.
 
 ## Landed
 
 The five commits in the log above have landed too.
 
+- 535d78b Workbook edits keep array formulas and data tables whole.
 - eb332a5 Every cell that an array formula or a data table fills is refreshed by a workbook edit.
 - 869c578 Deck chart labels are found without the patterns CodeQL rates as slow.
 - 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line.
