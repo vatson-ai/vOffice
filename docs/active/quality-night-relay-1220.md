@@ -20,8 +20,9 @@
 - **Drift, seen at `23bcad3`, now turned.** The six fixes before it were all about saved results in edited Excel files, and treated rarer and rarer cases. The backlog puts visible faults near the top and groups the rare cases at the end.
 - Every check on pull request 63 is green at `23bcad3`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: of thirty-two changes, twenty-one are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
+- The work is on the mission, but narrow so far: of thirty-three changes, twenty-two are for Excel, three for Word and eight for PowerPoint (one of them only clears CodeQL alerts).
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
+- In an Excel row with a wrapped remark, every cell now starts at the top, unless the spec sets `valign` to middle or bottom. Figures after a wrapped label stay on its last line, as in a statement. Checked in LibreOffice, not in Excel.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
 - That now includes formulas that hide the failure with `IFERROR`. Formulas that read a kept result, new ones too, are computed from it. The warning names only the cells that LibreOffice cannot compute, and says that results over them can be old. Such an edit can take two more LibreOffice runs, about 4 seconds here.
@@ -52,7 +53,7 @@
 | `pnpm pack:check` | exit 0. 10 packages. |
 | Checks on pull request 63 | All green at `23bcad3`, CodeQL included (0 open alerts). |
 
-At `1050ccc` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request were green for `85147d2`, the commit before it.
+At `372926a` the first four gates exit 0 again. `pnpm pack:check` was not run. The checks on the pull request were green for `484f2fb`, the commit before it.
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -87,6 +88,8 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - LibreOffice centres the label of a zero on the axis line, but starts it half a label outside the line when every bar is under zero. Render both cases when you move such a label.
 - A bar series needs `<c:invertIfNegative val="0"/>`. Without it LibreOffice 26.2 drops the sign of the bar and of its label. Include values under zero in each chart render.
 - A label format such as `[<0.03]"";0%` hides thin shares and follows later edits. Prefer it to fixed label places in Excel charts, where people change the numbers.
+- The Excel engine drops an indent when a cell has a vertical alignment and no horizontal one. `FormatCache` in `xlsx/styles.ts` now adds "left".
+- `topRows` in `sheetSizes` lists the rows whose cells start at the top. `cellLines` there counts the lines of one cell.
 - `chartPalette` also colours Excel charts and fills the theme accents of a new deck. A change to it shows in the theme part, so test both.
 
 ## Backlog
@@ -96,11 +99,13 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [x] Look of Excel charts: values under zero, names over bars and near-twin greys (`20661b9`).
 - [x] Percent shares on Excel pies and doughnuts (`91296dd`).
 - [x] Side-by-side bars in Excel charts start with the first series, and chart edits find the right one (`1050ccc`).
-- [ ] A row with a long wrapped remark shows its short cells at the bottom edge. Seen: "Late supply" and "Operations" sit beside the last of six remark lines. Try top alignment for the whole row when no cell sets its own. Titles of 13 pt and more still run on one line past the page.
+- [x] Short cells beside a wrapped remark start at the top (`372926a`).
 - [ ] A chart in a long Excel sheet is cut by a page break. Seen: eight pies under a table of 8 rows, two per row and 17 rows apart; the print cuts the second row of pies in half and puts their legends on page 2. `print.ts` sets the pages. Try a row break above a chart that would cross the edge. Do not shrink the print below a readable size.
 - [ ] A dynamic array that now needs fewer cells saves `#N/A`. Reproduced: `FILTER(B2:B4,B2:B4>0)` over C2:C4, with B3 set to 0, saves `#N/A` in C4 and in the total, and warns about both. Excel would shrink the array to two cells and give a total. Shrink the saved range to what the formula returns. Take care not to drop a real `#N/A`, and compute again what reads the array.
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
 - [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
+- [ ] A remark right of a formula without a number format touches the figure. Seen: `C4` is `=C2+C3`, `D4` is a remark, and the print reads "12800Plan figures". Right of a typed number the remark gets an indent; `isFigureCell` in `xlsx/compile.ts` does not count such a formula as a figure. Use the computed value if it is known at that point; a formula can also return text.
+- [ ] Excel titles of 13 pt and more still run on one line past the page (`TITLE_PT` in `xlsx/geometry.ts`). Render one first and see how small the print gets.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
@@ -127,16 +132,17 @@ The last five. Older ones are one line each under "Landed".
 
 For each of them `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in Excel itself. The notes on `validate:ooxml --tests` are from the time of each change; it passed for the whole branch at `23bcad3`, but it does not see edited files.
 
-- 7fd6c35 A workbook edit refreshes charts whose numbers rest on an edited cell of another sheet. Before, with `Input!B1` set from 2 to 5, the cells showed 50 and 100 but the saved chart kept 20 and 40. It also stops a wipe found on the way: a chart that reads `Calc!SomeName` or `Calc!$B:$B` lost its saved numbers when that sheet was edited. Two of three new tests failed first; the third guards charts that must not change. One page rendered before and after: equal, because LibreOffice rebuilds charts on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 - 220bcde A workbook edit refreshes charts that read a defined name or a list of ranges. Before, with `[0]!Vals` or `(Calc!$B$2,Calc!$B$3)` as the series and `Input!B1` set from 2 to 5, the cells showed 50 and 100 but the saved chart kept 20 and 40, with no warning. A chart over whole columns or a name with a formula (`OFFSET`) keeps its numbers, and the edit now warns and names the chart. Seven of eight new tests failed first; the eighth guards names that are missing, broken, constant or in another workbook. One page rendered before and after, and once with the old chart numbers: LibreOffice rebuilds the chart on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 - 20661b9 Excel charts keep the sign of bars under zero. Before, LibreOffice drew -40 as a bar to the right with the label 40, although the file had the right number: the series had no `invertIfNegative`. Names beside horizontal bars now stand at the edge of the chart, not over the bars. Series 3 and up, and pie slices, take the deck colours; a template keeps its own. Seven of the first eight new tests failed first; the two for pies came with the code. Three pages with twelve charts rendered before and after and compared. All gates exit 0, `validate:ooxml --tests` too (1661 files, 0 errors).
 - 91296dd Excel pies and doughnuts show percent shares, by default with at most 8 slices. Before, they had no labels and `showValues: true` did nothing. The text is dark on a white box, so it reads on every slice. LibreOffice moves thin shares of a pie outside, clear of each other. A doughnut hides shares under 3%, through the number format. All five new tests failed first; one was then rewritten, because the engine leaves out the default `bestFit`. Sixteen charts rendered and looked at. All gates exit 0, `validate:ooxml --tests` too (1659 files, 0 errors). A pie from a template was not rendered.
 - 1050ccc Side-by-side bars in Excel charts start with the first series. Before, "Plan" stood above "Revenue", and `update_chart` with the series Revenue and Forecast gave Revenue the colour of Plan, because the file had the series in reverse. All three tests failed first; one is an old render test whose expected legend order in LibreOffice is now "Actual, Budget". Four charts rendered before and after: bars follow the table, stacked bars are unchanged, the LibreOffice legend runs backwards. All gates exit 0, `validate:ooxml --tests` too (1641 files, 0 errors).
+- 372926a Short cells start at the top beside a wrapped remark in Excel. Before, "Late supply" and "Operations" stood beside the last of six remark lines. It also covers remarks that the spec wraps, and table cells beside one. An indent lost by top alignment ("90second source") is back. Five of six new tests failed first; the sixth guards headers and statement rows. Four sheets rendered before and after. All gates exit 0, `validate:ooxml --tests` too (1676 files, 0 errors).
 
 ## Landed
 
 The five commits in the log above have landed too.
 
+- 7fd6c35 Charts over results on another sheet are refreshed by a workbook edit, and keep numbers that were lost before.
 - 535d78b Workbook edits keep array formulas and data tables whole.
 - eb332a5 Every cell that an array formula or a data table fills is refreshed by a workbook edit.
 - 869c578 Deck chart labels are found without the patterns CodeQL rates as slow.
