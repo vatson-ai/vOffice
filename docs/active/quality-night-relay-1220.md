@@ -37,7 +37,7 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 - [x] R11, first part. Charts are placed with the real row heights and column widths, and the review reports the cells a chart covers.
 - [x] R10. Optional workbook row heights, used by chart placement and the print fit.
 - [x] Sheet notes no longer run under a chart.
-- [ ] A chart anchor outside the grid (`ZZZ1`) passes `parseWorkbookSpec`, then `buildWorkbook` throws a TypeError. Make it a spec issue like the one for cells.
+- [x] Charts, sparklines, column widths, tables, conditional formats and validations outside the grid are spec errors.
 - [ ] A chart over hidden columns is squeezed. Chart at E1, `widthCols` 6, columns F to H hidden: it prints at half its width and the title wraps. The writer places the corner before the post-pass hides the columns.
 - [ ] A long sheet note shrinks the print. Table in A1:C7, a chart at E1 and a 280-character note on one line: the whole sheet prints at about 65 %, because the note is wider than the table and chart. Wrap a note over the sheet's used width.
 - [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
@@ -66,9 +66,12 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
   Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in office-spec (85), office-compile (356), office-render, office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 998 files.
 - e715ada Sheet notes stay clear of charts. Test first: 3 of 5 new tests failed. Rendered before and after: a 101-character note beside a chart was cut off at column E and now wraps over A:D; a chart at A8, right under the table, hid both notes and they now sit below it. Notes with no chart in the way are unchanged.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (361), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1022 files. Docs `generate:check` not run: no schema or docs change.
+- 7ed9966 Workbook parts past XFD1048576 are spec errors that name the field. Test first: 11 cases, 10 seen failing because the spec passed (the 11th, an empty table with totals, was added with the fix). A probe of every cell reference, not only charts: a chart, sparkline, column width or table out there crashed the build, and a conditional format or validation wrote `sqref="ZZZ1:ZZZ5"` to the file. Parts that end exactly on the last column or row still build.
+  Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in office-spec (97), office-compile (361), office-render (137), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. No pictures compared and `validate:ooxml` not run: only the spec check changed, not the writer.
 
 ## Landed
 
 - 8fe0882 Excel chart placement on real row heights and column widths (R11, first part).
 - ee0f691 Excel row heights (R10), which completes R11.
 - e715ada Excel sheet notes clear of charts.
+- 7ed9966 Workbook parts outside the sheet grid are spec errors.
