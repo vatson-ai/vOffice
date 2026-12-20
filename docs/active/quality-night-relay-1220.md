@@ -14,7 +14,7 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: all eight changes are for Excel, and the last ones are all about long text and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
+- The work is on the mission, but narrow so far: all nine changes are for Excel, and most of the last ones are about long text and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
@@ -44,13 +44,14 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - `sheetSizes` and `placeCharts` in `packages/office-compile/src/xlsx/geometry.ts` are the one source for sheet and chart sizes. Use them in new checks instead of counting columns.
 - `setColumnWidth(col, 0)` hides a column in the Excel engine and keeps a width set before it. Charts and comments are then placed past it.
 - The default locale prints on Letter paper. `printedWidthPx` in `print.ts` gives the width text may use before it shrinks the print.
+- The Excel engine drops a bad table or defined name without an error. `nameProblem` in `check-workbook.ts` holds the rule; a name that passes it must reach the saved file.
 
 ## Backlog
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
 - [x] A long text cell shrinks the print like a long note did. Done in 5a7a7a6.
-- [ ] A table whose name looks like a cell reference vanishes without a word. Seen: names "Q1" and "FY2026" pass `parseWorkbookSpec` with no issue, and the saved file has no `xl/tables` part; "Sales" has one. The header row renders blank. Defined names already get an error for this in `check-workbook.ts` (near line 81); tables need the same check. Also look for other table names the engine drops, and at why `addTable` fails silently.
+- [x] A table whose name looks like a cell reference vanishes without a word. Done in 78b453a.
 - [ ] Issue 33. Round-trip suite, first part: for a small set of .docx, .xlsx and .pptx files an empty plan changes no bytes and a targeted edit changes only its target. Use files made in this repository. Fix what it finds in separate items.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
@@ -85,6 +86,8 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (376), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml` not run: only a page setup value changes. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 - 5a7a7a6 A text cell longer than the page wraps. Test first: 6 of 7 new tests failed (the 7th guards titles, aligned and fitting texts). Rendered before and after on four sheets: a 280-character text over a two-column table printed the sheet at about 40 %, a remark list and a sheet of paragraphs even smaller; all now print at full size, and a chart no longer hides the text. Alone in its row the text is merged over empty cells; beside other cells it wraps in its own column. Up to 10 % over the page stays on one line.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (383), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1047 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
+- 78b453a Table names that the file would lose are spec errors. Test first: 12 of 13 new spec tests failed (the 13th guards names that work). Probed 40 names on the engine: besides "Q1" and "FY2026" it drops "R2_sales", "C2_costs", "TRUE" and "RC", and it drops defined names by the same rule. A table name used twice, or also used as a defined name, crashed the build. Rendered: "Q1" printed a blank header row; with the suggested "Table_Q1" the header is there. A compile test checks that each accepted name in a list of 23 is in the saved file.
+  Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in all ten packages (office-spec 110, office-compile 385, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml` not run: only the spec check changed, not the writer.
 
 ## Landed
 
@@ -96,3 +99,4 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - 2f54626 Excel prints keep their size with a long sheet note.
 - 837dacb Excel sheet notes stay on the page of their table.
 - 5a7a7a6 Excel prints stay readable with a long text cell.
+- 78b453a Table names that Excel files would lose are spec errors.
