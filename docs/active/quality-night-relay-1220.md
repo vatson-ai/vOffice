@@ -14,12 +14,13 @@
 
 ## For the founder
 
-- **CodeQL on pull request 63: check it before you merge.** It was red with 9 alerts rated high. `869c578` rewrites all nine places, but CodeQL only runs after a push, so the result is not known yet. The check is not on the required list of `main`, so GitHub may let you merge while it is red.
+- CodeQL on pull request 63 is green at `bf2b68a`, with no open alerts. Nine alerts were there before `869c578`. Every other check was green on that push too.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: eleven of twenty-one changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
+- The work is on the mission, but narrow so far: twelve of twenty-two changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
+- That now includes formulas that hide the failure with `IFERROR` and the totals that read them. They keep the saved result and the edit warns, so after an input changes such a total is old until Excel opens the file. Before, the total was wrong with no warning.
 - A Word table row added after a label merged over several rows now goes under the whole group; before, it took the other rows over. Checked against the Office schemas and in LibreOffice, not in Word.
 - A Word edit that changes the value of a calculated field (a cross-reference, a date) now replaces the field with plain text and warns. Otherwise Word calculates the field again and silently undoes the edit. Links and tables of contents keep their field. `replace_text` skips a match that is only a page number. Say so if you want fields never removed. Not checked in Word itself.
 - `validate:ooxml --tests` does not see files made by office-edit: its hook only catches files zipped by JSZip. That is how tracked changes in a wrong order stayed unnoticed. The fix is in `tooling`, outside the scope of this run. Do you want it?
@@ -34,7 +35,7 @@
 
 ## Health
 
-2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `869c578` the first four were run again, with the same exit codes. **CodeQL was red on the last push before that commit**, see the P0 item.
+2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `13dcdca` `pnpm verify`, `pnpm scorecard` and the docs check were run again: exit 0.
 
 | Gate | Result |
 |---|---|
@@ -43,7 +44,7 @@
 | `pnpm validate:ooxml --tests` | exit 0. 0 errors and 2 warnings in 1637 files. Both warnings are the known "History" sheet names, see the standing rules. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
-| Checks on pull request 63 | At `09f1d69` CodeQL fails with 9 new alerts. `869c578` should clear them; not proven until the next run. |
+| Checks on pull request 63 | All green at `bf2b68a`, CodeQL included (0 open alerts). |
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -64,6 +65,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - The Excel engine drops a bad table or defined name without an error. `nameProblem` in `check-workbook.ts` holds the rule; a name that passes it must reach the saved file.
 - The shell keeps its folder between commands. Start each command with a full path, and run long gates in the background with the output in `.loop/tmp`.
 - LibreOffice cannot compute everything Excel can. Before you trust an error from a recalculation of a file made elsewhere, compare it with a recalculation of the file before the edit.
+- LibreOffice saves the functions it knows in capitals and all others in lower case (`myaddin(`). `restsOnUncomputed` in office-edit `xlsx/uncomputed.ts` uses this to find results that it cannot vouch for.
 - `validate:ooxml --tests` skips edited files. Write them to a folder and run `node tooling/ooxml-check/run.ts <folder>`.
 - pptxgenjs drops a label rotation of 0. `LEVEL_LABELS_DEG` in `pptx/post-pass.ts` is how the compiler asks for level labels.
 - The fuzz tests use random specs, so the number of files in `validate:ooxml --tests` changes from run to run. A `bad_sheet_name` warning for "History" comes from a name in `test-fixtures/arbitraries.ts` and is expected. Look into any other warning.
@@ -79,8 +81,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] **P0. Confirm that CodeQL is green on pull request 63.** `869c578` rewrote the nine places. When the run on that push has ended, look at `gh pr checks 63`. Green: tick this, update "For the founder" and "Health", and take the next item in the same iteration. Red: list the alerts with `gh api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/63/merge&state=open'` and fix them. Do not dismiss alerts or change the CodeQL setup.
-- [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
+- [ ] A new formula that reads a kept cell gets LibreOffice's value, not one from the saved result. Seen: A20 `IFERROR(MYADDIN(1),0)` keeps 4200, and a new `=A20+1` in C20 is saved as 1. The warning does not name C20. Idea: after `kept` is known in `recalc.ts`, put the saved results as constants in a copy, recalculate it once more and take the values of the other cells from there. Totals over a kept cell would then be right after an edit too, instead of old.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
 - [ ] Excel charts may have two faults that slides had. Render columns and bars, with values under zero, before you change anything. (a) Near-twin greys: `SERIES_COLORS` in `xlsx/compile.ts` has 7A8FA6 and 9CA3AF as series 3 and 4; `chartPalette` in `pptx/layout.ts` has the rule. (b) Category names printed over bars under zero, as before `1753fd8`: check `tickLblPos` of the category axis. Neither is reproduced yet.
@@ -106,15 +107,15 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 ## Iteration log
 
-The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`, except the newest.
+The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`, except the newest two.
 
-For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. For the first four, nobody looked at CodeQL.
+For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. CodeQL is green for all but the newest, which is not pushed yet.
 
-- 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour. 10 slides rendered before, 28 after in both aspect ratios. Charts whose shares fit keep their size.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none. 9 slides rendered before, 21 after. Positions come from an estimate of the plot size, so gaps vary a little.
 - 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero. 12 slides rendered before, 24 after. The legend of side-by-side bars is still reversed in LibreOffice.
 - 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line. 12 slides rendered before, 24 after. The case with all bars under zero was seen in 16:9 only.
 - 869c578 Deck chart labels are found with plain searches, without the patterns CodeQL rates as slow. Eight tests with 60,000 unclosed tags took 2 to 10 seconds each before and at most 2 ms after. 8 decks made before and after are equal in all 2892 parts apart from timestamps (98 chart parts), so nothing was rendered. No changeset: the code is not released yet. `pack:check` was not run again.
+- 13dcdca Excel results that rest on an add-in stay when `IFERROR`, `ISERROR` or `COUNT` hides the failure, and so do the cells that read them. Before, 4200 became 0 with no warning. Three of six new tests failed first; the others guard what must still update. `validate:ooxml --tests` was not run, because the file structure is the same; three edited files pass the schema check. The pictures before and after are equal: the cells lie outside the print area, so the proof is the saved file.
 
 ## Landed
 
@@ -137,3 +138,4 @@ The five commits in the log above have landed too.
 - c24e8f3 Deck charts keep slim bars and level category names (R13).
 - aa0be00 Deck chart colours that can be told apart, with readable shares on slices.
 - 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar.
+- 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour.
