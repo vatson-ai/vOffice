@@ -14,13 +14,14 @@
 
 ## For the founder
 
-- Every check on pull request 63 is green at `f851b43`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
+- Every check on pull request 63 is green at `8346f21`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: thirteen of twenty-three changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
+- The work is on the mission, but narrow so far: fourteen of twenty-four changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
 - That now includes formulas that hide the failure with `IFERROR`. Formulas that read a kept result, new ones too, are computed from it. The warning names only the cells that LibreOffice cannot compute, and says that results over them can be old. Such an edit can take two more LibreOffice runs, about 4 seconds here.
+- A workbook edit now refuses to write a value into a cell that an array formula or a data table in another cell fills, as Excel does for array formulas. Before, the write passed, and the next calculation replaced the value. An edit of a workbook with dynamic arrays (`FILTER`, `SORT`) also asks Excel to recalculate on open. Not checked in Excel itself.
 - A Word table row added after a label merged over several rows now goes under the whole group; before, it took the other rows over. Checked against the Office schemas and in LibreOffice, not in Word.
 - A Word edit that changes the value of a calculated field (a cross-reference, a date) now replaces the field with plain text and warns. Otherwise Word calculates the field again and silently undoes the edit. Links and tables of contents keep their field. `replace_text` skips a match that is only a page number. Say so if you want fields never removed. Not checked in Word itself.
 - `validate:ooxml --tests` does not see files made by office-edit: its hook only catches files zipped by JSZip. That is how tracked changes in a wrong order stayed unnoticed. The fix is in `tooling`, outside the scope of this run. Do you want it?
@@ -35,7 +36,7 @@
 
 ## Health
 
-2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `13dcdca` and after `256bd08` `pnpm verify`, `pnpm scorecard` and the docs check were run again: exit 0.
+2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `13dcdca`, `256bd08` and `eb332a5` `pnpm verify`, `pnpm scorecard` and the docs check were run again: exit 0.
 
 | Gate | Result |
 |---|---|
@@ -44,7 +45,7 @@
 | `pnpm validate:ooxml --tests` | exit 0. 0 errors and 2 warnings in 1637 files. Both warnings are the known "History" sheet names, see the standing rules. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
-| Checks on pull request 63 | All green at `bf2b68a`, CodeQL included (0 open alerts). Also green at `f851b43`. |
+| Checks on pull request 63 | All green at `bf2b68a`, CodeQL included (0 open alerts). Also green at `8346f21`. |
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -66,6 +67,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - The shell keeps its folder between commands. Start each command with a full path, and run long gates in the background with the output in `.loop/tmp`.
 - LibreOffice cannot compute everything Excel can. Before you trust an error from a recalculation of a file made elsewhere, compare it with a recalculation of the file before the edit.
 - LibreOffice saves the functions it knows in capitals and all others in lower case (`myaddin(`). `restsOnUncomputed` in office-edit `xlsx/uncomputed.ts` uses this to find results that it cannot vouch for.
+- `resultCells` in office-edit `xlsx/cells.ts` lists every cell that shows a formula result. A cell that an array formula or a data table fills has no `<f>` of its own, so a search for `<f>` misses it.
 - `validate:ooxml --tests` skips edited files. Write them to a folder and run `node tooling/ooxml-check/run.ts <folder>`.
 - pptxgenjs drops a label rotation of 0. `LEVEL_LABELS_DEG` in `pptx/post-pass.ts` is how the compiler asks for level labels.
 - The fuzz tests use random specs, so the number of files in `validate:ooxml --tests` changes from run to run. A `bad_sheet_name` warning for "History" comes from a name in `test-fixtures/arbitraries.ts` and is expected. Look into any other warning.
@@ -81,7 +83,9 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] Two gaps stay around kept results. (a) A function that LibreOffice knows but cannot work out (`callsUnknown` is false) does not count as a source, so old formulas over it keep their saved results, as before. (b) `restsOnUncomputed` does not follow `INDIRECT`, `OFFSET` or the spill cells of an array formula. Neither is reproduced yet, and both are rare.
+- [ ] Row ops and formula writes break array formulas. Seen with `{=B2:B4*2}` in C2:C4: (a) `insert_rows` before row 3 puts a second formula `=B3:B6*2`, saved as 0, in C3 inside the array; (b) `delete_rows` on row 2 leaves 400 and 600 as plain numbers with no warning; (c) `set_cell` on C2 leaves them too. Refuse, or repair and warn. `refuseFilled` in `xlsx/cells.ts` has the rule for values. Check also that `r1` and `r2` of a data table follow a row op; not reproduced.
+- [ ] Two gaps stay around kept results. (a) A function that LibreOffice knows but cannot work out (`callsUnknown` is false) does not count as a source, so old formulas over it keep their saved results, as before. (b) `restsOnUncomputed` does not follow `INDIRECT` or `OFFSET`. Neither is reproduced yet, and both are rare.
+- [ ] An array formula saved by a library that writes only its first cell: the other cells are missing from the file, so an edit cannot give them a result. Not reproduced yet.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
 - [ ] Excel charts may have two faults that slides had. Render columns and bars, with values under zero, before you change anything. (a) Near-twin greys: `SERIES_COLORS` in `xlsx/compile.ts` has 7A8FA6 and 9CA3AF as series 3 and 4; `chartPalette` in `pptx/layout.ts` has the rule. (b) Category names printed over bars under zero, as before `1753fd8`: check `tickLblPos` of the category axis. Neither is reproduced yet.
@@ -107,15 +111,15 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 ## Iteration log
 
-The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`, except the newest three.
+The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`, except the newest four.
 
 For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. CodeQL is green for all but the newest, which is not pushed yet.
 
-- 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero. 12 slides rendered before, 24 after. The legend of side-by-side bars is still reversed in LibreOffice.
 - 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line. 12 slides rendered before, 24 after. The case with all bars under zero was seen in 16:9 only.
 - 869c578 Deck chart labels are found with plain searches, without the patterns CodeQL rates as slow. Eight tests with 60,000 unclosed tags took 2 to 10 seconds each before and at most 2 ms after. 8 decks made before and after are equal in all 2892 parts apart from timestamps (98 chart parts), so nothing was rendered. No changeset: the code is not released yet. `pack:check` was not run again.
 - 13dcdca Excel results that rest on an add-in stay when `IFERROR`, `ISERROR` or `COUNT` hides the failure, and so do the cells that read them. Before, 4200 became 0 with no warning. Three of six new tests failed first; the others guard what must still update. `validate:ooxml --tests` was not run, because the file structure is the same; three edited files pass the schema check. The pictures before and after are equal: the cells lie outside the print area, so the proof is the saved file.
 - 256bd08 Formulas over a kept Excel result are computed from it. Before, with a kept 4200, a new `=B2+1` was saved as 1 and a total stayed 4700 after its other input went from 500 to 1500. Now they are 4201 and 5700, and the chart follows. Two of three new tests failed for the wrong value, the third for the missing name in the warning. Two older tests now expect 4 and 7 cells in the warning, not 5 and 11, because their readers are computed; the saved values they check are the same. One page rendered before and after. `validate:ooxml --tests` was not run; the edited file passes the schema check.
+- eb332a5 Every cell that an array formula or a data table fills is refreshed by a workbook edit. Before, with B3 changed to 900, C3 stayed 400 beside a total of 2600, and the chart stayed old, with no warning; now both show 1800. All five new tests failed first. One page rendered before and after: the pictures are equal, because LibreOffice computes arrays again on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 
 ## Landed
 
@@ -140,3 +144,4 @@ The five commits in the log above have landed too.
 - 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar.
 - 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none.
+- 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero.
