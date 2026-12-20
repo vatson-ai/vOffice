@@ -73,7 +73,8 @@ else console.log(result.error, result.candidates); // 'No row labelled "Marketin
 - `delete_section`, `delete_paragraph`, `replace_paragraph` (with plain text,
   only the words that differ change).
 - `add_table_row`: a row under the row whose first cell has the given text, in
-  that row's look.
+  that row's look. After a label merged over several rows it goes under all of
+  them; `null` as the first value adds the row to the merged label.
 - `add_comment`: a comment on a piece of text.
 - `track: { author }` records every op as tracked changes, word by word.
 

@@ -66,7 +66,8 @@ export function listOf(pkg: OfficePackage, docPart: string, xml: string, p: XmlN
   return { ...(fromStyle ? {} : { numId }), ilvl, ...(pStyle ? { pStyle } : {}), bullet: fmt === "bullet" };
 }
 
-const track = (t: TrackInfo, kind: "ins" | "del") => `<w:${kind} w:id="${t.nextId()}" w:author="${escapeAttr(t.author)}" w:date="${t.date}"/>`;
+/** The mark that a paragraph or a table row is inserted or deleted. */
+export const trackMark = (t: TrackInfo, kind: "ins" | "del") => `<w:${kind} w:id="${t.nextId()}" w:author="${escapeAttr(t.author)}" w:date="${t.date}"/>`;
 
 function runsXml(ctx: BlockContext, text: Inline, extra = ""): string {
   const runs = typeof text === "string" ? [text] : text;
@@ -87,7 +88,7 @@ function runsXml(ctx: BlockContext, text: Inline, extra = ""): string {
 }
 
 function paragraph(ctx: BlockContext, pPr: string, runs: string): string {
-  const mark = ctx.track ? `<w:rPr>${track(ctx.track, "ins")}</w:rPr>` : "";
+  const mark = ctx.track ? `<w:rPr>${trackMark(ctx.track, "ins")}</w:rPr>` : "";
   const props = pPr + mark;
   return `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ""}${runs}</w:p>`;
 }
@@ -200,14 +201,14 @@ function table(ctx: BlockContext, b: Extract<DocumentBlock, { kind: "table" }>):
   const tPr = `<w:tblPr>${grid2 ? '<w:tblStyle w:val="TableGrid"/>' : ""}<w:tblW w:w="${grid * cols}" w:type="dxa"/>${borders}<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
   const numeric = b.columns.map((_, i) => b.rows.every((r) => r[i] === null || r[i] === undefined || typeof r[i] === "number"));
   const align = (i: number) => b.align?.[i] ?? (numeric[i] ? "right" : "left");
-  const trMark = ctx.track ? track(ctx.track, "ins") : "";
+  const trMark = ctx.track ? trackMark(ctx.track, "ins") : "";
   const cell = (text: string, i: number, bold: boolean) => {
     const jc = align(i) === "left" ? "" : `<w:jc w:val="${align(i) === "center" ? "center" : "right"}"/>`;
     const runs = text ? runsXml(ctx, [{ text, bold }]) : "";
     return `<w:tc><w:tcPr><w:tcW w:w="${grid}" w:type="dxa"/></w:tcPr>${paragraph(ctx, `<w:spacing w:before="40" w:after="40"/>${jc}`, runs)}</w:tc>`;
   };
   const head = `<w:tr><w:trPr><w:tblHeader/>${trMark}</w:trPr>${b.columns.map((c, i) => cell(c, i, true)).join("")}</w:tr>`;
-  const rows = b.rows.map((r) => `<w:tr>${trMark ? `<w:trPr>${ctx.track ? track(ctx.track, "ins") : ""}</w:trPr>` : ""}${b.columns.map((_, i) => cell(cellText(r[i] ?? null, ctx.lang), i, false)).join("")}</w:tr>`).join("");
+  const rows = b.rows.map((r) => `<w:tr>${trMark ? `<w:trPr>${ctx.track ? trackMark(ctx.track, "ins") : ""}</w:trPr>` : ""}${b.columns.map((_, i) => cell(cellText(r[i] ?? null, ctx.lang), i, false)).join("")}</w:tr>`).join("");
   const caption = b.caption ? paragraph(ctx, hasStyle(ctx.pkg, ctx.docPart, "Caption") ? '<w:pStyle w:val="Caption"/><w:keepNext/>' : "<w:keepNext/>", runsXml(ctx, b.caption)) : "";
   return `${caption}<w:tbl>${tPr}<w:tblGrid>${b.columns.map(() => `<w:gridCol w:w="${grid}"/>`).join("")}</w:tblGrid>${head}${rows}</w:tbl>`;
 }

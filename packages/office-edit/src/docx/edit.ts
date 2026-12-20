@@ -3,8 +3,8 @@ import { OfficePackage } from "../package";
 import { DocumentEditPlanSchema, type DocumentEditOp, type DocumentEditPlanInput } from "../plan";
 import { findAll, paragraphText, replaceInParagraph, unmarkPlaceholder, WORD, wordChanges, type Match, type TrackInfo } from "../runs";
 import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../result";
-import { applySplices, descendants, kid, parseXml, path, startTag, type Splice, type XmlNode } from "../xml";
-import { blocksXml, documentLang, listOf, textWidth, type BlockContext } from "./blocks";
+import { applySplices, descendants, escapeAttr, kid, parseXml, path, startTag, type Splice, type XmlNode } from "../xml";
+import { blocksXml, documentLang, listOf, textWidth, trackMark, type BlockContext } from "./blocks";
 import { findBlock, isStandalonePageBreak, outline, pageBreakCandidates, readBody, sectionRange, type Body } from "./model";
 import { addComment, addTableRow } from "./more";
 
@@ -58,15 +58,18 @@ function editParagraphs(
   return count;
 }
 
-/** A paragraph's start tag plus its properties with the paragraph mark set as inserted or deleted. */
-function markParagraph(xml: string, p: XmlNode, t: TrackInfo, kind: "ins" | "del"): Splice | null {
+/** Marks a paragraph as deleted in its properties; null when it is marked already. */
+function markParagraphDeleted(xml: string, p: XmlNode, t: TrackInfo): Splice | null {
   const pPr = kid(p, "pPr");
-  const mark = `<w:${kind} w:id="${t.nextId()}" w:author="${t.author.replace(/[<&"]/g, "")}" w:date="${t.date}"/>`;
+  const mark = trackMark(t, "del");
   if (!pPr) return { start: p.openEnd, end: p.openEnd, text: `<w:pPr><w:rPr>${mark}</w:rPr></w:pPr>` };
   const rPr = kid(pPr, "rPr");
   if (rPr) {
+    if (kid(rPr, "del")) return null;
     if (rPr.selfClosing) return { start: rPr.start, end: rPr.end, text: `<w:rPr>${mark}</w:rPr>` };
-    return { start: rPr.closeStart, end: rPr.closeStart, text: mark };
+    // The schema wants the marks before the formatting, an insertion first.
+    const at = kid(rPr, "ins")?.end ?? rPr.openEnd;
+    return { start: at, end: at, text: mark };
   }
   // rPr comes after every other pPr child except sectPr and pPrChange.
   const later = pPr.children.find((c) => c.local === "sectPr" || c.local === "pPrChange");
@@ -99,14 +102,17 @@ function deleteBlock(xml: string, b: Body["blocks"][number], track: TrackInfo | 
   for (const p of paras) {
     const para = paragraphText(xml, p, WORD);
     splices.push(...replaceInParagraph(xml, para, wholeText(para.text), WORD, { track }));
-    const mark = markParagraph(xml, p, track, "del");
+    const mark = markParagraphDeleted(xml, p, track);
     if (mark) splices.push(mark);
   }
   for (const tr of descendants(n, "tr")) {
     const trPr = kid(tr, "trPr");
-    const mark = `<w:del w:id="${track.nextId()}" w:author="${track.author.replace(/[<&"]/g, "")}" w:date="${track.date}"/>`;
-    if (trPr && !trPr.selfClosing) splices.push({ start: trPr.closeStart, end: trPr.closeStart, text: mark });
-    else if (trPr) splices.push({ start: trPr.start, end: trPr.end, text: `<w:trPr>${mark}</w:trPr>` });
+    if (trPr && kid(trPr, "del")) continue;
+    const mark = trackMark(track, "del");
+    if (trPr && !trPr.selfClosing) {
+      const at = kid(trPr, "trPrChange")?.start ?? trPr.closeStart;
+      splices.push({ start: at, end: at, text: mark });
+    } else if (trPr) splices.push({ start: trPr.start, end: trPr.end, text: `<w:trPr>${mark}</w:trPr>` });
     else {
       const first = tr.children.find((c) => c.local !== "tblPrEx");
       const at = first ? first.start : tr.closeStart;
@@ -305,7 +311,7 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
             if ("bold" in run && run.bold !== undefined) props = props.replace(/<w:bCs?\b[^>]*\/>/g, "") + (run.bold ? "<w:b/><w:bCs/>" : "");
             if ("italic" in run && run.italic !== undefined) props = props.replace(/<w:iCs?\b[^>]*\/>/g, "") + (run.italic ? "<w:i/><w:iCs/>" : "");
             const r2 = `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${run.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</w:t></w:r>`;
-            return track ? `<w:ins w:id="${track.nextId()}" w:author="${track.author.replace(/[<&"]/g, "")}" w:date="${track.date}">${r2}</w:ins>` : r2;
+            return track ? `<w:ins w:id="${track.nextId()}" w:author="${escapeAttr(track.author)}" w:date="${track.date}">${r2}</w:ins>` : r2;
           });
           splices.push({ start: blk.node.closeStart, end: blk.node.closeStart, text: runs.join("") });
           pkg.write(doc, applySplices(xml, splices));

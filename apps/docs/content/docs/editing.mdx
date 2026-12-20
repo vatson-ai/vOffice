@@ -55,7 +55,7 @@ After the ops, formulas are recalculated with LibreOffice when it is installed a
 | `fill_placeholders` | `{{Name}}` and `[[Name]]` in the body, tables, headers and footers |
 | `insert_blocks` | Document spec blocks (headings, paragraphs, lists, tables, page breaks) before or after a paragraph or at the end of a section, in the document's own heading styles, numbering and table style; a list next to a list of the same kind continues its numbering |
 | `delete_section`, `delete_paragraph`, `replace_paragraph` | Remove or replace by heading or paragraph text; with plain text, `replace_paragraph` changes only the words that differ |
-| `add_table_row` | A row under the row whose first cell has the given text, in that row's look |
+| `add_table_row` | A row under the row whose first cell has the given text, in that row's look. A merged first cell counts with all its rows; `null` as the first value adds the row to it |
 | `add_comment` | A comment on a piece of text, with author, initials and date |
 
 `track: { author }` records every op as Word tracked changes; a replacement is marked word by word.

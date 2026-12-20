@@ -4,13 +4,14 @@ import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DOCUMENT_SPEC } from "@vatsonai/office-spec";
 import { comparePackages, documentPageBreakCandidates, editDocument, outlineDocument, type EditResult, type EditSuccess } from "../src/index";
 import { OfficePackage } from "../src/package";
-import { handDocument } from "./fixtures";
+import { handDocument, reviewedDocument } from "./fixtures";
 
 function ok(r: EditResult): EditSuccess & { bytes: Uint8Array } {
   if (!r.ok) throw new Error(`${r.error} | candidates: ${r.candidates.join("; ")}`);
   return r as EditSuccess & { bytes: Uint8Array };
 }
 
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 const doc = (bytes: Uint8Array) => new OfficePackage(bytes).need("word/document.xml");
 const text = async (bytes: Uint8Array) => (await readText(bytes, { kind: "docx" })).text;
 
@@ -195,6 +196,73 @@ describe("editDocument on a hand-written document", () => {
     const o = outlineDocument(src);
     expect(o[0]).toBe("Title (paragraph 1): Service agreement");
     expect(o).toContain("  H2 (paragraph 7): Payment terms");
+  });
+});
+
+describe("editDocument on a reviewed document with merged cells", () => {
+  const src = reviewedDocument();
+  const track = { author: "Smith & Co", date: "2026-12-01T09:00:00Z" };
+  const rows = (xml: string) => xml.match(/<w:tr[ >].*?<\/w:tr>/gs) ?? [];
+  /** Each row as its cell texts; a cell that continues the merge above it reads "^". */
+  const grid = (bytes: Uint8Array) =>
+    rows(doc(bytes)).map((tr) =>
+      (tr.match(/<w:tc>.*?<\/w:tc>/gs) ?? []).map((tc) => (/<w:vMerge\/>/.test(tc) ? "^" : [...tc.matchAll(/<w:t [^>]*>([^<]*)/g)].map((m) => m[1]).join(""))).join(" | "),
+    );
+  const before = grid(src);
+  const addRow = async (after: string, values: (string | number | null)[], tracked = false) => ok(await editDocument(src, { ops: [{ op: "add_table_row", after, values }], ...(tracked ? { track } : {}) }));
+
+  it("marks deleted paragraphs and rows where the file format allows it", async () => {
+    const r = ok(await editDocument(src, { track, ops: [{ op: "delete_section", heading: "1. Fees" }, { op: "delete_section", heading: "2. Regions" }] }));
+    const xml = doc(r.bytes);
+    const marks = [...xml.matchAll(/<w:pPr>(?:<w:pStyle [^>]*>)?<w:rPr>(.*?)<\/w:rPr>/g)].map((m) => m[1]!.replace(/<w:(\w+)[^>]*>/g, "$1 ").trim());
+    expect(new Set(marks)).toEqual(new Set(["del b", "ins del b", "del"]));
+    expect(rows(xml).map((tr) => /<w:trPr>(.*?)<\/w:trPr>/.exec(tr)![1]!.replace(/<w:(\w+)[^>]*>/g, "$1 ").trim())).toEqual(["cantSplit tblHeader del", ...Array(4).fill("cantSplit del"), "cantSplit ins del"]);
+    expect(new Set([...xml.matchAll(/w:author="([^"]*)"/g)].map((m) => m[1]))).toEqual(new Set(["Ana Ruiz", "Smith &amp; Co"]));
+    // A paragraph and a table that are already marked as deleted get no second mark.
+    const again = ok(await editDocument(r.bytes, { track, ops: [{ op: "delete_paragraph", anchor: { index: 1 } }] }));
+    expect(same(again.bytes, r.bytes)).toBe(true);
+  });
+
+  it("a row added after a merged label goes under all its rows and takes none of them", async () => {
+    expect((await addRow("North", ["South", "January", "Ola"])).changes[0]).toContain("under the 3 merged rows");
+    for (const tracked of [false, true]) {
+      const r = await addRow("North", ["South", "January", "Ola"], tracked);
+      expect(grid(r.bytes)).toEqual([...before.slice(0, 4), "South | January | Ola", ...before.slice(4)]);
+      expect(doc(r.bytes).match(/<w:vMerge/g)).toHaveLength(5);
+    }
+  });
+
+  it("a null under a merged label adds the row to that label", async () => {
+    const r = await addRow("North", [null, "April", "Ola"]);
+    expect(grid(r.bytes)).toEqual([...before.slice(0, 4), "^ | April | Ola", ...before.slice(4)]);
+  });
+
+  it("a row added inside another column's merge keeps that merge whole", async () => {
+    const r = await addRow("East", ["South", "January"]);
+    expect(grid(r.bytes)).toEqual([...before.slice(0, 5), "South | January | ^", before[5]]);
+    const lost = await editDocument(src, { ops: [{ op: "add_table_row", after: "East", values: ["South", "January", "Ola"] }] });
+    expect(lost).toMatchObject({ ok: false, error: expect.stringContaining("Cell 3") });
+  });
+
+  it("joins a merge of another column that starts lower in the group", async () => {
+    const pkg = new OfficePackage(src);
+    const cell = (t: string) => `<w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">${t}</w:t>`;
+    const merged = (t: string, m: string) => cell(t).replace("</w:tcPr>", `${m}</w:tcPr>`);
+    pkg.write("word/document.xml", pkg.need("word/document.xml").replace(cell("Max"), merged("Max", '<w:vMerge w:val="restart"/>')).replace('<w:vMerge w:val="restart"/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">Noa', '<w:vMerge/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">Noa'));
+    const bytes = pkg.save().bytes;
+    expect(grid(bytes).slice(3)).toEqual(["^ | March | Max", "East | January | ^", "West | January | ^"]);
+    const r = ok(await editDocument(bytes, { ops: [{ op: "add_table_row", after: "North", values: ["South", "January"] }] }));
+    expect(grid(r.bytes).slice(3)).toEqual(["^ | March | Max", "South | January | ^", "East | January | ^", "West | January | ^"]);
+  });
+
+  it("a copied row takes no tracked change from the row it follows", async () => {
+    const trPr = (bytes: Uint8Array) => /<w:trPr>(.*?)<\/w:trPr>/.exec(rows(doc(bytes)).at(-1)!)![1]!;
+    expect(trPr((await addRow("West", ["South", "January", "Ola"])).bytes)).toBe("<w:cantSplit/>");
+    const r = await addRow("West", ["South", "January", "Ola"], true);
+    expect(trPr(r.bytes)).toMatch(/^<w:cantSplit\/><w:ins w:id="\d+" w:author="Smith &amp; Co" w:date="[^"]*"\/>$/);
+    expect(rows(doc(r.bytes)).at(-1)).toMatch(/<w:rPr><w:ins [^>]*\/><w:b\/><\/w:rPr>/);
+    // A row under the header is not a second header.
+    expect(doc((await addRow("Region", ["South", "January", "Ola"])).bytes).match(/<w:tblHeader/g)).toHaveLength(1);
   });
 });
 
