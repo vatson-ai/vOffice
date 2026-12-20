@@ -14,9 +14,9 @@
 
 ## For the founder
 
-- **CodeQL is red on pull request 63, so do not merge yet.** It reports 9 new alerts rated high: 8 slow regular expressions in `round-chart.ts` and `stack-labels.ts`, and 1 in a test helper. It was already red on every ledger push we checked, back to `04cc9e1`, and this file did not say so. The check is not on the required list of `main`, so GitHub may let you merge. The fix is the first item in the backlog. The other checks on the pull request are green.
+- **CodeQL on pull request 63: check it before you merge.** It was red with 9 alerts rated high. `869c578` rewrites all nine places, but CodeQL only runs after a push, so the result is not known yet. The check is not on the required list of `main`, so GitHub may let you merge while it is red.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: eleven of twenty-one changes are for Excel, three for Word and seven for PowerPoint. The CodeQL fix comes next, then edit safety in Excel and Word.
+- The work is on the mission, but narrow so far: eleven of twenty-one changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -34,7 +34,7 @@
 
 ## Health
 
-2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. **CodeQL on the pull request is red**, see the P0 item.
+2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `869c578` the first four were run again, with the same exit codes. **CodeQL was red on the last push before that commit**, see the P0 item.
 
 | Gate | Result |
 |---|---|
@@ -43,7 +43,7 @@
 | `pnpm validate:ooxml --tests` | exit 0. 0 errors and 2 warnings in 1637 files. Both warnings are the known "History" sheet names, see the standing rules. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
-| Checks on pull request 63 | CodeQL fails with 9 new alerts. The other 10 pass, with Node 22 and 24 among them. |
+| Checks on pull request 63 | At `09f1d69` CodeQL fails with 9 new alerts. `869c578` should clear them; not proven until the next run. |
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -51,7 +51,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 - Findings come from running the thing, not from reading the source.
 - Green local gates do not cover CodeQL. At the start of an iteration run `gh pr checks 63` and fix what the last push broke.
-- Do not search chart XML with a lazy pattern such as `<c:ser>[\s\S]*?</c:ser>`. CodeQL rates it as a slow regular expression.
+- Do not search chart XML with a lazy pattern such as `<c:ser>[\s\S]*?</c:ser>`. CodeQL rates it as a slow regular expression. Use `between`, `firstBetween` and `replaceBetween` in `pptx/xml-spans.ts`.
 - Commit before you exit. An uncommitted change does not survive the iteration.
 - `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` apply. This repository is public: no private documents, secrets, names of private projects or paths from a machine in any file or commit.
 - Run tests of the packages that use the changed package, `eve-office` included.
@@ -78,7 +78,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] **P0. Make CodeQL green on pull request 63.** 8 alerts `js/polynomial-redos`: `pptx/round-chart.ts` lines 128, 131 and 142, and `pptx/stack-labels.ts` lines 134, 138, 141, 155 and 158. 1 alert `js/incomplete-multi-character-sanitization`: `__tests__/sheet-notes.test.ts` line 37. Find the parts of the XML without patterns that backtrack, and keep the saved charts the same. Do not dismiss alerts or change the CodeQL setup. Only the next CodeQL run on the pull request proves the fix.
+- [ ] **P0. Confirm that CodeQL is green on pull request 63.** `869c578` rewrote the nine places. When the run on that push has ended, look at `gh pr checks 63`. Green: tick this, update "For the founder" and "Health", and take the next item in the same iteration. Red: list the alerts with `gh api 'repos/vatson-ai/vOffice/code-scanning/alerts?ref=refs/pull/63/merge&state=open'` and fix them. Do not dismiss alerts or change the CodeQL setup.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
@@ -105,15 +105,15 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 ## Iteration log
 
-The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`.
+The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`, except the newest.
 
-For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. CodeQL was not looked at.
+For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. For the first four, nobody looked at CodeQL.
 
-- 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar. 8 slides rendered before, 9 after. A label larger than its bar sits on a box in the bar's colour.
 - 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour. 10 slides rendered before, 28 after in both aspect ratios. Charts whose shares fit keep their size.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none. 9 slides rendered before, 21 after. Positions come from an estimate of the plot size, so gaps vary a little.
 - 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero. 12 slides rendered before, 24 after. The legend of side-by-side bars is still reversed in LibreOffice.
 - 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line. 12 slides rendered before, 24 after. The case with all bars under zero was seen in 16:9 only.
+- 869c578 Deck chart labels are found with plain searches, without the patterns CodeQL rates as slow. Eight tests with 60,000 unclosed tags took 2 to 10 seconds each before and at most 2 ms after. 8 decks made before and after are equal in all 2892 parts apart from timestamps (98 chart parts), so nothing was rendered. No changeset: the code is not released yet. `pack:check` was not run again.
 
 ## Landed
 
@@ -135,3 +135,4 @@ The five commits in the log above have landed too.
 - 7a76e07 Word edits treat short fields like any other field.
 - c24e8f3 Deck charts keep slim bars and level category names (R13).
 - aa0be00 Deck chart colours that can be told apart, with readable shares on slices.
+- 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar.
