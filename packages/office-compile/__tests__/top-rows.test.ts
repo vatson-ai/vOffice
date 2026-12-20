@@ -68,3 +68,22 @@ describe("rows with a wrapped remark", () => {
     expect(await vertical({ columns, tables: [table], cells }, ["A1", "A2", "B2", "A3", "B3", "D3", "A4", "B4", "D4"])).toEqual(["bottom", "bottom", "bottom", "top", "top", "top", "top", "top", "top"]);
   });
 });
+
+describe("text right of a formula without a number format", () => {
+  it("gets an indent when the formula can only give a number, and its header sits right", async () => {
+    const formulas = ["C2+C3", "SUM(C2:C3)", "-ROUND('S'!C2/3,0)", 'SUMIF(A2:A3,"<>x",C2:C3)'];
+    for (const formula of formulas) {
+      const at = await alignments({ cells: [{ ref: "C1", value: "Plan", role: "header" }, { ref: "C4", formula }, { ref: "D4", value: "Plan figures" }] });
+      expect(at("D4"), formula).toMatchObject({ horizontal: "left", indent: "1" });
+    }
+    const at = await alignments({ cells: [{ ref: "B1", value: "Item", role: "header" }, { ref: "C1", value: "Plan", role: "header" }, { ref: "B2", value: "Rent" }, { ref: "C2", formula: "B5*2" }] });
+    expect(at("C1").horizontal).toBe("right");
+  });
+
+  it("stays as it is when the formula can give text", async () => {
+    for (const formula of ["C2", 'C2&" EUR"', 'IF(C2>1,"High","Low")', "C2>C3", "INDEX(C2:C3,1)"]) {
+      const at = await alignments({ cells: [{ ref: "C4", formula }, { ref: "D4", value: "Plan figures" }] });
+      expect(at("D4").indent, formula).toBeUndefined();
+    }
+  });
+});

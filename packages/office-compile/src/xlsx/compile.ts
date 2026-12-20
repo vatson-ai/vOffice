@@ -329,10 +329,23 @@ export function placeholderStyle(style: CellStyle): CellStyle {
 /** The comment every placeholder cell carries (before the cell's own note). */
 export const PLACEHOLDER_NOTE = "Placeholder: replace with the real value.";
 
-/** A literal number, or a formula/number with a non-text number format. */
+/** Functions that only return a number (or an error). */
+const NUMBER_FUNCTIONS = new Set(
+  "ABS AVERAGE AVERAGEIF AVERAGEIFS COUNT COUNTA COUNTBLANK COUNTIF COUNTIFS INT MAX MEDIAN MIN MOD PRODUCT ROUND ROUNDDOWN ROUNDUP SQRT SUBTOTAL SUM SUMIF SUMIFS SUMPRODUCT".split(" "),
+);
+
+/** True for arithmetic and sums ("C2+C3", "SUM(C2:C9)"). A lone reference, a join or a choice can give text. */
+function givesNumber(formula: string): boolean {
+  const bare = formula.replace(/^=/, "").replace(/"[^"]*"/g, "0").replace(/'[^']*'!/g, "");
+  if (/[&<>={}[\]]/.test(bare)) return false;
+  const calls = [...bare.matchAll(/([A-Za-z_][\w.]*)\(/g)].map((m) => m[1]!.toUpperCase());
+  return calls.every((name) => NUMBER_FUNCTIONS.has(name)) && (calls.length > 0 || /[-+*/^]/.test(bare));
+}
+
+/** A literal number, a number or formula with a non-text number format, or a formula that only gives a number. */
 function isFigureCell(value: CellValue | undefined, formula: string | undefined, numFmt: string | undefined): boolean {
   if (numFmt) return isFigureFormat(numFmt);
-  return !formula && typeof value === "number";
+  return formula ? givesNumber(formula) : typeof value === "number";
 }
 
 /** Functions that return an array: the engine writes them as dynamic-array formulas. */
