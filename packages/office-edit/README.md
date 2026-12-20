@@ -57,7 +57,8 @@ else console.log(result.error, result.candidates); // 'No row labelled "Marketin
   installed and only the cached values are copied back; otherwise the file asks
   Excel to recalculate on open. A formula that LibreOffice cannot compute (an
   add-in, LAMBDA, a cube function) keeps the result it had, with a warning,
-  also when `IFERROR` hides the failure or another formula reads it.
+  also when `IFERROR` hides the failure. Formulas that read such a cell are
+  computed from the kept result.
   Chart caches over edited sheets are refreshed. A plan that only sets styles or
   column widths changes no value, so the saved results stay as they are.
 

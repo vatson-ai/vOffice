@@ -35,7 +35,7 @@ const bare = (formula: string): string => formula.replace(/"[^"]*"|'[^']*'|\[[^[
 const words = (text: string): string[] => text.match(/[\p{L}\p{N}_.]+\(?/gu) ?? [];
 
 /** LibreOffice writes the functions it knows in capitals and any other in lower case. */
-function callsUnknown(formula: string): boolean {
+export function callsUnknown(formula: string): boolean {
   return words(bare(formula)).some((w) => {
     if (!w.endsWith("(")) return false;
     const name = w.replace(/^(?:_xlfn\.)?(?:_xlws\.)?/, "");

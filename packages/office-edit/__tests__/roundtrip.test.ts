@@ -114,7 +114,7 @@ describe("recalculation keeps results that LibreOffice cannot compute", () => {
     expect(calc(r.bytes)).toBe(calc(src));
     expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
     expect(r.warnings).toHaveLength(1);
-    expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 5 formulas .*'Calc'!A2.*saved results were kept/);
+    expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 4 formulas .*'Calc'!A2.*saved results were kept/);
     // The flag this edit leaves behind does not cost the next edit those results.
     expect(calc((await edit(r.bytes, [{ ...free, value: 2 }])).bytes)).toBe(calc(src));
   });
@@ -156,9 +156,46 @@ describe("recalculation keeps results that LibreOffice cannot compute", () => {
       const r = await edit(src, [free]);
       expect(calc(r.bytes)).toBe(calc(src));
       expect(r.warnings).toHaveLength(1);
-      expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 11 formulas/);
+      expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 7 formulas/);
       expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
       expect(calc((await edit(r.bytes, [free2])).bytes)).toBe(calc(src));
+    });
+
+    withLibreOffice("computes the formulas that read a kept result from that result", async () => {
+      const extra =
+        row(9, cell("A9", "IFERROR(MYADDIN(1),0)", 4200), cell("B9", "A9+Input!C1", 4205), cell("C9", "IF(ISERROR(A2),0,A2*Input!C1)", 210), cell("D9", "A2/Input!C1", 8.4)) +
+        row(10, '<c r="A10" t="str"><f>IFERROR(MYADDIN(2),"none")</f><v>Gold</v></c>', '<c r="B10" t="str"><f>A10&amp;Input!C1</f><v>Gold5</v></c>');
+      const r = await edit(foreignWorkbook(extra), [
+        { op: "set_cell", sheet: "Input", ref: "C1", value: 0 },
+        { op: "set_cell", sheet: "Calc", ref: "C20", formula: "=A9+1" },
+        { op: "set_cell", sheet: "Calc", ref: "D20", formula: "=IFERROR(A2,0)*2" },
+      ]);
+      const xml = calc(r.bytes);
+      for (const want of [cell("A9", "IFERROR(MYADDIN(1),0)", 4200), cell("B9", "A9+Input!C1", 4200), cell("C9", "IF(ISERROR(A2),0,A2*Input!C1)", 0), cell("C20", "A9+1", 4201), cell("D20", "IFERROR(A2,0)*2", 84), "<v>Gold</v>", "<v>Gold0</v>"]) expect(xml).toContain(want);
+      // An error that the edit causes in such a reader is real.
+      expect(xml).toContain('<c r="D9" t="e"><f>A2/Input!C1</f><v>#DIV/0!</v></c>');
+      expect(r.warnings.join("\n")).toContain("'Calc'!D9 =A2/Input!C1 evaluates to #DIV/0!");
+      expect(r.warnings[0]).toMatch(/cannot compute 6 formulas .*results that read them/);
+    });
+
+    withLibreOffice("computes the readers after rows moved and when a kept cell leads a shared formula", async () => {
+      const extra =
+        row(9, '<c r="A9"><f t="shared" ref="A9:A10" si="0">IFERROR(MYADDIN(B9),Input!$C$1)</f><v>70</v></c>') +
+        row(10, '<c r="A10"><f t="shared" si="0"/><v>5</v></c>') +
+        row(11, cell("A11", "SUM(A9:A10)", 75));
+      const r = await edit(foreignWorkbook(extra), [
+        { op: "insert_rows", sheet: "Calc", before: 2, count: 1, copyStyle: false },
+        { op: "set_cell", sheet: "Input", ref: "C1", value: 8 },
+      ]);
+      const xml = calc(r.bytes);
+      for (const [ref, v] of [["A10", 70], ["A11", 8], ["A12", 78]]) expect(xml).toMatch(new RegExp(`<c r="${ref}"><f[^>]*?(?:/>|>[^<]*</f>)<v>${v}</v></c>`));
+    });
+
+    withLibreOffice("keeps the reader of a kept result when LibreOffice fails on the reader too", async () => {
+      const src = foreignWorkbook(row(9, cell("A9", "IFERROR(A2+CELL(\"nosuch\"),0)", 50)));
+      const r = await edit(src, [free]);
+      expect(calc(r.bytes)).toBe(calc(src));
+      expect(r.warnings[0]).toContain("'Calc'!A9");
     });
 
     withLibreOffice("finds the readers through shared formulas, whole columns, names and other sheets", async () => {

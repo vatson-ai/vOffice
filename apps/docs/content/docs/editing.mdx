@@ -45,7 +45,7 @@ Parts changed: xl/worksheets/sheet1.xml, xl/sharedStrings.xml, xl/drawings/drawi
 | `delete_sheet` | The sheet and the parts only it used go; formulas elsewhere that read it become `#REF!` and names that pointed at it are removed, both reported |
 | `set_column_width` | Width in characters for a column or a range of columns |
 
-After the ops, formulas are recalculated with LibreOffice when it is installed and only the cached values are copied back; otherwise the file asks Excel to recalculate on open. A formula that LibreOffice cannot compute, such as an add-in, LAMBDA or cube function, keeps the result it had, with a warning. So does a formula that hides the failure with `IFERROR`, or that reads such a cell. Chart caches over edited sheets are refreshed. A plan that only sets styles or column widths changes no value, so the saved results stay as they are.
+After the ops, formulas are recalculated with LibreOffice when it is installed and only the cached values are copied back; otherwise the file asks Excel to recalculate on open. A formula that LibreOffice cannot compute, such as an add-in, LAMBDA or cube function, keeps the result it had, with a warning. So does a formula that hides the failure with `IFERROR`. Formulas that read such a cell are computed from the kept result. Chart caches over edited sheets are refreshed. A plan that only sets styles or column widths changes no value, so the saved results stay as they are.
 
 ## Documents
 

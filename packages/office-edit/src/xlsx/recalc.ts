@@ -3,7 +3,8 @@ import { OfficePackage } from "../package";
 import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
-import { cellKey, restsOnUncomputed } from "./uncomputed";
+import { unshare } from "./cells";
+import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
 
 // Keeping cached values coherent after an edit: formula results come from a
 // LibreOffice recalculation copied back into our own XML (only cells whose
@@ -185,6 +186,31 @@ export function dropCalcChain(book: Book): void {
   book.pkg.removeOverride(chain.name);
 }
 
+interface CellAt {
+  sheet: string;
+  ref: string;
+}
+
+/** A copy of the workbook in which these formula cells are plain values: their saved results. */
+function asConstants(bytes: Uint8Array, cells: readonly CellAt[]): Uint8Array {
+  const book = new Book(new OfficePackage(bytes));
+  const keys = new Set(cells.map((c) => cellKey(c.sheet, c.ref)));
+  for (const s of book.sheets()) {
+    if (!cells.some((c) => c.sheet.toLowerCase() === s.name.toLowerCase())) continue;
+    unshare(book, s, () => true);
+    const xml = book.pkg.need(s.part);
+    const data = path(parseXml(xml), "worksheet", "sheetData");
+    const splices: Splice[] = [];
+    for (const row of data ? kids(data, "row") : [])
+      for (const c of kids(row, "c")) {
+        const f = kid(c, "f");
+        if (f && keys.has(cellKey(s.name, attr(xml, c, "r") ?? ""))) splices.push({ start: f.start, end: f.end, text: "" });
+      }
+    book.pkg.write(s.part, applySplices(xml, splices));
+  }
+  return book.pkg.save().bytes;
+}
+
 /** The file before the edit, and the ops since then that moved cells. */
 export interface BeforeEdit {
   bytes: Uint8Array;
@@ -211,28 +237,51 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   const formulas = [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.formula })));
   const uncomputed = open.length ? restsOnUncomputed(book, formulas, new Set(suspects.map((c) => cellKey(c.sheet, c.ref)))) : new Set<string>();
   const hidden = open.filter((c) => !c.error && uncomputed.has(cellKey(c.sheet, c.ref)));
-  const kept = new Set<ValueChange>();
+  const kept: { change: ValueChange; at: CellAt }[] = [];
+  const was = suspects.length || hidden.length ? formulaValues(before.bytes) : new Map<string, Map<string, FormulaValue>>();
   if (suspects.length || hidden.length) {
     const old = formulaValues((await recalcWorkbook(before.bytes, { tools: found })).bytes);
-    const was = formulaValues(before.bytes);
     for (const c of [...suspects, ...hidden]) {
       const at = originOf(c.sheet, c.ref, before.moves);
       const then = at && old.get(at.sheet)?.get(at.ref);
       const saved = at && was.get(at.sheet)?.get(at.ref);
-      if (then && (c.error ? then.t === "e" : saved && !sameValue(saved, then))) kept.add(c);
+      if (then && (c.error ? then.t === "e" : saved && !sameValue(saved, then))) kept.push({ change: c, at });
     }
   }
-  const applied = changes.filter((c) => !kept.has(c));
+  if (!kept.length) {
+    applyValues(book, changes);
+    return { by: "libreoffice", updated: changes.length, errors: result.errors };
+  }
+
+  // With the saved results of the unknown functions in place as values, LibreOffice can compute most formulas
+  // that read them. One that still misses its saved result in the file before the edit keeps that result too.
+  const callers = new Set(kept.filter(({ change: c }) => callsUnknown(values.get(c.sheet.toLowerCase())?.get(c.ref)?.formula ?? "")));
+  let fixed = kept;
+  if (callers.size && callers.size < kept.length) {
+    const probe = formulaValues((await recalcWorkbook(asConstants(before.bytes, [...callers].map((k) => k.at)), { tools: found })).bytes);
+    fixed = kept.filter((k) => {
+      if (callers.has(k)) return true;
+      const then = probe.get(k.at.sheet)?.get(k.at.ref);
+      const saved = was.get(k.at.sheet)?.get(k.at.ref);
+      return !then || !saved || !sameValue(saved, then);
+    });
+  }
+  const isFixed = new Set(fixed.map(({ change: c }) => cellKey(c.sheet, c.ref)));
+  let applied = changes.filter((c) => !isFixed.has(cellKey(c.sheet, c.ref)));
+  let errors = result.errors;
+  if ([...uncomputed].some((key) => !isFixed.has(key))) {
+    const last = await recalcWorkbook(asConstants(bytes, fixed.map((k) => k.change)), { tools: found });
+    applied = changedValues(book, formulaValues(last.bytes)).filter((c) => !isFixed.has(cellKey(c.sheet, c.ref)));
+    errors = last.errors;
+  }
   applyValues(book, applied);
-  if (!kept.size) return { by: "libreoffice", updated: applied.length, errors: result.errors };
   markFullCalc(book);
-  const names = [...kept].map((c) => `'${c.sheet}'!${c.ref}`);
-  const isKept = new Set(names);
+  const names = fixed.map(({ change: c }) => `'${c.sheet}'!${c.ref}`);
   return {
     by: "libreoffice",
     updated: applied.length,
-    errors: result.errors.filter((e) => !isKept.has(`'${e.sheet}'!${e.ref}`)),
-    note: `LibreOffice cannot compute ${kept.size} formula${kept.size === 1 ? "" : "s"} (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}), so the saved results were kept. They can be out of date until Excel recalculates on open.`,
+    errors: errors.filter((e) => !isFixed.has(cellKey(e.sheet, e.ref))),
+    note: `LibreOffice cannot compute ${names.length} formula${names.length === 1 ? "" : "s"} (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}), so the saved results were kept. They, and the results that read them, can be out of date until Excel recalculates on open.`,
   };
 }
 
