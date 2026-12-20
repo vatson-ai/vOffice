@@ -204,8 +204,8 @@ export const WorkbookChartSchema = z
     stacked: z.union([z.boolean(), z.literal("percent")]).optional().describe("true stacks; \"percent\" stacks to 100%"),
     title: z.string().max(255).optional(),
     anchor: CellRefSchema.describe("Top-left cell the chart is placed at"),
-    widthCols: z.number().int().min(2).max(40).optional(),
-    heightRows: z.number().int().min(5).max(80).optional(),
+    widthCols: z.number().int().min(2).max(40).optional().describe("Width in standard columns of 64 px, whatever the sheet's own widths are. Default 8"),
+    heightRows: z.number().int().min(5).max(80).optional().describe("Height in standard rows of 20 px, whatever the sheet's own heights are. Default 15"),
     categories: QualifiedRangeSchema.optional().describe("Category labels range, e.g. 'Sales 2026'!A2:A13"),
     series: z
       .array(
@@ -279,6 +279,18 @@ export const SheetSchema = z
           .strict(),
       )
       .optional(),
+    rows: z
+      .array(
+        z
+          .object({
+            row: z.number().int().min(1).max(1_048_576).describe("Row number, e.g. 5"),
+            height: z.number().min(1).max(409).describe("Least height in points (a standard row is 15). A row grows past it when its text needs more"),
+          })
+          .strict(),
+      )
+      .max(5000)
+      .optional()
+      .describe("Row heights. Rows left out fit their text"),
     freeze: z
       .object({ rows: z.number().int().min(0).max(100), cols: z.number().int().min(0).max(50) })
       .strict()

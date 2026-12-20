@@ -1,16 +1,19 @@
 import {
   type CellStyle,
   columnToIndex,
+  formatCellRef,
   parseCellRef,
+  parseRangeRef,
   type RangeAddress,
   rangesOverlap,
   type SheetSpec,
   type TableSpec,
   type WorkbookChartSpec,
 } from "@vatsonai/office-spec";
-import { fitLabels } from "./label-fit";
-import { columnPx, DEFAULT_COL_PX, DEFAULT_ROW_PX } from "./print";
+import { fitLabels, labelWidth, wrapLines } from "./label-fit";
+import { columnPx, DEFAULT_COL_PX, DEFAULT_ROW_PX, rowPx } from "./print";
 import { fitHeader, headerRowHeight, isFigureColumn } from "./table-layout";
+import { resolveStyle } from "./styles";
 import { estimateColumnWidths, tableDataWidth } from "./widths";
 
 // The sizes a sheet's columns and rows get in the file, and where its charts
@@ -79,7 +82,54 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
   }
   for (const [row, lines] of labelRows) heights.set(row, headerRowHeight(lines, fontPt));
 
+  const given = new Map<number, number>();
+  for (const r of sheet.rows ?? []) given.set(r.row - 1, Math.max(given.get(r.row - 1) ?? 0, r.height));
+  if (given.size) {
+    const text = textHeights(sheet, named, widths, labels.wrap, fontPt, given);
+    for (const [row, height] of given) heights.set(row, Math.max(height, heights.get(row) ?? 0, text.get(row) ?? 0));
+  }
+
   return { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap };
+}
+
+/**
+ * Height in points the text of each row in `rows` needs. Excel stops fitting a
+ * row to its text once the row has a height, so a given height is raised to this.
+ */
+function textHeights(
+  sheet: SheetSpec,
+  named: ReadonlyMap<string, CellStyle>,
+  widths: ReadonlyMap<number, number>,
+  wrapped: ReadonlyMap<string, number>,
+  fontPt: number,
+  rows: ReadonlyMap<number, number>,
+): Map<number, number> {
+  const need = new Map<number, number>();
+  const raise = (row: number, height: number) => need.set(row, Math.max(need.get(row) ?? 0, height));
+  const line = (defaultRowPx(fontPt) * 3) / 4;
+  const merges = new Map((sheet.merges ?? []).map((m) => parseRangeRef(m)!).map((r) => [formatCellRef(r.start), r]));
+  for (const t of sheet.tables ?? []) {
+    const { row } = parseCellRef(t.at)!;
+    const last = row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
+    for (const r of rows.keys()) if (r >= row && r <= last) raise(r, line);
+  }
+  for (const c of sheet.cells) {
+    const at = parseCellRef(c.ref)!;
+    if (!rows.has(at.row) || !(c.formula || (c.value !== undefined && c.value !== null && c.value !== ""))) continue;
+    const merge = merges.get(formatCellRef(at));
+    if (merge && merge.end.row > merge.start.row) continue;
+    const style = resolveStyle(c.role, c.style, named);
+    const pt = style.fontSize ?? fontPt;
+    let lines = wrapped.get(formatCellRef(at)) ?? 1;
+    if (style.wrap && typeof c.value === "string") {
+      let width = 0;
+      for (let col = at.col; col <= (merge?.end.col ?? at.col); col++) width += widths.get(col) ?? 8.43;
+      const perChar = (labelWidth(c.value, pt, Boolean(style.bold), fontPt) - 1) / Math.max(1, c.value.length);
+      lines = Math.max(lines, wrapLines(c.value, Math.max(1, Math.floor((width - 1 - (style.indent ?? 0)) / perChar))));
+    }
+    raise(at.row, lines > 1 ? headerRowHeight(lines, pt) : pt === fontPt ? line : (defaultRowPx(pt) * 3) / 4);
+  }
+  return need;
 }
 
 export interface ChartSize {
@@ -101,10 +151,6 @@ const standardSize = (chart: WorkbookChartSpec): ChartSize => ({
 const colPx = (sizes: SheetSizes, col: number) => {
   const width = sizes.widths.get(col);
   return width === undefined ? DEFAULT_COL_PX : columnPx(width);
-};
-const rowPx = (sizes: SheetSizes, row: number) => {
-  const pt = sizes.heights.get(row);
-  return pt === undefined ? sizes.rowPx : Math.round((pt * 4) / 3);
 };
 
 function span(from: number, count: number, px: (i: number) => number): number {

@@ -546,6 +546,7 @@ Workbook font; default Calibri 11
 | `title`? | <code>{"string \x7c false"}</code> | Title row written in A1 (the sheet moves down to make room). Default: the workbook title on the first sheet; false for none |
 | `tabColor`? | `string` |  |
 | `columns`? | `object[]` |  |
+| `rows`? | `object[]` (at most 5,000) | Row heights. Rows left out fit their text |
 | `freeze`? | `object` |  |
 | `cells`? | `object[]` (at most 50,000) |  |
 | `tables`? | `object[]` (at most 20) |  |
@@ -567,6 +568,13 @@ Workbook font; default Calibri 11
 | `col` | `string` |  |
 | `width`? | `number` (min 0, max 255) |  |
 | `hidden`? | `boolean` |  |
+
+#### `sheets[].rows[]`
+
+| Field | Type | Description |
+|---|---|---|
+| `row` | `integer` (min 1, max 1,048,576) | Row number, e.g. 5 |
+| `height` | `number` (min 1, max 409) | Least height in points (a standard row is 15). A row grows past it when its text needs more |
 
 #### `sheets[].freeze`
 
@@ -737,8 +745,8 @@ Workbook font; default Calibri 11
 | `stacked`? | <code>{"boolean \x7c \"percent\""}</code> | true stacks; "percent" stacks to 100% |
 | `title`? | `string` (max 255 chars) |  |
 | `anchor` | `string` | Top-left cell the chart is placed at |
-| `widthCols`? | `integer` (min 2, max 40) |  |
-| `heightRows`? | `integer` (min 5, max 80) |  |
+| `widthCols`? | `integer` (min 2, max 40) | Width in standard columns of 64 px, whatever the sheet's own widths are. Default 8 |
+| `heightRows`? | `integer` (min 5, max 80) | Height in standard rows of 20 px, whatever the sheet's own heights are. Default 15 |
 | `categories`? | `string` (min 2 chars) | Category labels range, e.g. 'Sales 2026'!A2:A13 |
 | `series` | `object[]` (at least 1, at most 12) |  |
 | `yAxis`? | `object` |  |

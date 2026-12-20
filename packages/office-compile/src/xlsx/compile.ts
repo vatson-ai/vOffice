@@ -121,7 +121,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   }
   // A sheet laid out as a report (a table or a row of headers) reads cleaner without the cell grid.
   if (!(sheet.gridlines ?? !isReportSheet(sheet))) ws.setScreenGridlines(false);
-  const print = planPrintLayout(sheet, widths, ctx.spec.locale);
+  const print = planPrintLayout(sheet, widths, ctx.spec.locale, sizes);
   ws.setPaperSize(print.paper);
   if (print.landscape) ws.setLandscape();
   if (print.fitPage) ws.setPrintFitToPages(1, 1);
