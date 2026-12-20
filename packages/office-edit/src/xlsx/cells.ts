@@ -56,6 +56,8 @@ export interface CellWrite {
   value?: CellInput;
   formula?: string;
   style?: StylePatch;
+  /** Write the formula as an array formula of this one cell, with the `cm` attribute of a dynamic one. */
+  array?: { cm?: string };
 }
 
 export interface CellWriteResult {
@@ -74,7 +76,6 @@ export function writeCell(book: Book, sheet: SheetInfo, pos: CellPos, w: CellWri
   if (formula?.replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'/g, "''").includes("|")) {
     throw new EditError(`${formatRef(pos)}: the formula links to another program (a "|" outside quotes); write the value or a formula without "|"`);
   }
-  if (value !== undefined || formula !== undefined) refuseFilled(book.pkg.need(sheet.part), ref);
   unshareAt(book, sheet, pos);
   let xml = book.pkg.need(sheet.part);
   let root = parseXml(xml);
@@ -120,8 +121,14 @@ export function writeCell(book: Book, sheet: SheetInfo, pos: CellPos, w: CellWri
     cell = tag + (existing.selfClosing ? "" : xml.slice(existing.openEnd, existing.end));
     if (existing.selfClosing && !tag.endsWith("/>")) cell = tag.replace(/>$/, "/>");
   } else {
-    const keep = existing ? keptCellAttrs(startTag(xml, existing)) : "";
+    const old = existing && kid(existing, "f");
+    const wasArray = old && attr(xml, old, "t") === "array";
+    let keep = existing ? keptCellAttrs(startTag(xml, existing)) : "";
+    // `cm` marks a dynamic array formula, so it goes with the formula.
+    if (wasArray) keep = withAttr(`<c${keep}>`, "cm", undefined).slice(2, -1);
+    if (w.array?.cm) keep += ` cm="${w.array.cm}"`;
     cell = cellXml(ref, style, value ?? null, book, formula, keep);
+    if (w.array) cell = cell.replace("<f>", `<f t="array" ref="${ref}">`);
     // Reread: addString may have changed nothing in this part, but keep offsets honest.
   }
   if (named(data, "c") !== "c") cell = cell.replace(/<(\/?)(c|f|v|is|t)\b/g, `<$1${named(data, "$2")}`);
@@ -193,9 +200,11 @@ export interface ResultCell {
   block?: ResultBlock;
 }
 
-interface ResultBlock {
+export interface ResultBlock {
   /** The cell that holds the formula. */
   ref: string;
+  /** The `cm` attribute of that cell. */
+  cm?: string;
   range: string;
   kind: "array formula" | "data table";
   /** Excel decides how many cells it fills. */
@@ -238,14 +247,8 @@ function blockOf(xml: string, c: XmlNode, f: XmlNode, ref: string): ResultBlock 
   const from = parseRef(a);
   const to = parseRef(b);
   if (!from || !to) return undefined;
-  return { ref, range, kind: t === "array" ? "array formula" : "data table", dynamic: t === "array" && attr(xml, c, "cm") !== undefined, f, from, to };
-}
-
-/** A value written into a cell that a formula elsewhere fills would be lost at the next calculation. */
-function refuseFilled(xml: string, ref: string): void {
-  if (!/\bt="(?:array|dataTable)"/.test(xml)) return;
-  const hit = resultCells(xml).find((r) => r.ref === ref && !r.f)?.block;
-  if (hit) throw new EditError(`${ref} is filled by the ${hit.kind} in ${hit.ref} (${hit.range}), so a value here would be lost; change the cells that the formula reads, or write to another cell`);
+  const cm = attr(xml, c, "cm");
+  return { ref, ...(cm ? { cm } : {}), range, kind: t === "array" ? "array formula" : "data table", dynamic: t === "array" && cm !== undefined, f, from, to };
 }
 
 // Shared formulas --------------------------------------------------------------

@@ -3,6 +3,7 @@ import { OfficePackage } from "../package";
 import { formatRef, mapRow, noGrow, parseRef, shiftFormula, shiftRange, shiftSqref, splitSheetRef, type RowOp } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice, type XmlNode } from "../xml";
 import { type Book, rowNumber, type SheetInfo } from "./book";
+import { checkRowOp } from "./blocks";
 import { unshare } from "./cells";
 
 // Row inserts and deletes, with everything that points at rows kept in step:
@@ -103,7 +104,13 @@ function rewriteSheet(xml: string, sheetName: string, target: string, op: RowOp,
         const ref = attr(xml, f, "ref");
         if (ref !== undefined) {
           const next = shiftRange(ref, noGrow(op)) ?? formatRef({ col: p?.col ?? 1, row: nr });
-          if (next !== ref) splices.push({ start: f.start, end: f.openEnd, text: withAttr(startTag(xml, f), "ref", next) });
+          let tag = withAttr(startTag(xml, f), "ref", next);
+          // The input cells of a data table are on its own sheet.
+          for (const a of ["r1", "r2"]) {
+            const input = attr(xml, f, a);
+            if (input !== undefined) tag = withAttr(tag, a, shiftRange(input, op) ?? input);
+          }
+          if (tag !== startTag(xml, f)) splices.push({ start: f.start, end: f.openEnd, text: tag });
         }
         // The row the cell had before the op: a running sum over rows up to it stays a running sum.
         formula(f, r);
@@ -179,6 +186,8 @@ export function applyRowOp(book: Book, sheet: SheetInfo, op: RowOp): RowOpReport
       if (head >= op.at && head < op.at + op.count) throw new EditError(`Rows ${op.at} to ${op.at + op.count - 1} include the header row of table "${name}" (${ref}); delete data rows only`);
     }
   }
+
+  checkRowOp(book, sheet, op);
 
   // Shared formulas that touch the target are written out first, so each cell shifts on its own.
   for (const s of sheets) {

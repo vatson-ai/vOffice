@@ -303,6 +303,71 @@ describe("an edit refreshes every cell that an array formula or a data table fil
   });
 });
 
+describe("row ops and writes keep array formulas and data tables whole", () => {
+  const X = "xl/worksheets/sheet2.xml";
+  const sheet = (...rows: string[]) => {
+    const pkg = new OfficePackage(foreignWorkbook());
+    pkg.write(X, part(foreignWorkbook(), X).replace(/<sheetData>.*<\/sheetData>/s, () => `<sheetData>${rows.map((cells, i) => `<row r="${i + 1}">${cells}</row>`).join("")}</sheetData>`));
+    return pkg.save().bytes;
+  };
+  const run = (src: Uint8Array, ...ops: WorkbookEditPlanInput["ops"]) => editWorkbook(src, { ops, recalc: "never" });
+  const num = (ref: string, v: number) => `<c r="${ref}"><v>${v}</v></c>`;
+  const cell = (bytes: Uint8Array, ref: string) => new RegExp(`<c r="${ref}"[^>]*?(?:/>|>.*?</c>)`).exec(part(bytes, X))?.[0];
+  const array = sheet("", num("B2", 1) + '<c r="C2"><f t="array" ref="C2:C4">B2:B4*2</f><v>2</v></c>', num("B3", 2) + num("C3", 4), num("B4", 3) + num("C4", 6), num("B5", 9));
+  const spill = sheet("", num("B2", 1) + '<c r="C2" cm="1"><f t="array" ref="C2:C4">_xlfn._xlws.SORT(B2:B4)</f><v>1</v></c>', num("B3", 2) + num("C3", 2), num("B4", 3) + num("C4", 3));
+  const table = sheet(num("D1", 1), '<c r="B2"><f>D1*5</f><v>5</v></c>', num("A3", 2) + '<c r="B3"><f t="dataTable" ref="B3:B4" dt2D="0" dtr="0" r1="D1"/><v>10</v></c>', num("A4", 3) + num("B4", 15));
+  const row = { op: "insert_rows", sheet: "Calc" } as const;
+  const del = { op: "delete_rows", sheet: "Calc" } as const;
+
+  it.each([
+    ["an insert inside it", array, { ...row, before: 3 }, "C2:C4"],
+    ["a delete of its first row", array, { ...del, row: 2 }, "C2:C4"],
+    ["a delete of its last row", array, { ...del, row: 4, count: 2 }, "C2:C4"],
+    ["a value over its formula", array, { op: "set_cell", sheet: "Calc", ref: "C2", value: 7 }, "C2:C4"],
+    ["a formula over its formula", array, { op: "set_cell", sheet: "Calc", ref: "C2", formula: "B2*3" }, "C2:C4"],
+    ["a block of values over a part of it", array, { op: "set_range", sheet: "Calc", ref: "C1", values: [[1], [2], [3]] }, "C2:C4"],
+    ["an insert inside a data table", table, { ...row, before: 4 }, "B3:B4"],
+    ["an insert between a data table and its header row", table, { ...row, before: 3 }, "B3:B4"],
+    ["a delete of the header row of a data table", table, { ...del, row: 2 }, "B3:B4"],
+    ["a delete of the input cell of a data table", table, { ...del, row: 1 }, "D1"],
+  ] as [string, Uint8Array, WorkbookEditPlanInput["ops"][number], string][])("refuses %s", async (_name, src, op, named) => {
+    const r = await run(src, op);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).toContain(named);
+  });
+
+  it("moves or deletes a whole one, with the input cell of a data table", async () => {
+    expect(cell(ok(await run(array, { ...row, before: 2 })).bytes, "C3")).toContain('<f t="array" ref="C3:C5">B3:B5*2</f>');
+    expect(part(ok(await run(array, { ...del, row: 2, count: 3 })).bytes, X)).not.toContain("array");
+    expect(cell(ok(await run(table, { ...row, before: 1 })).bytes, "B4")).toContain('ref="B4:B5" dt2D="0" dtr="0" r1="D2"');
+    expect(part(ok(await run(table, { ...del, row: 1, count: 4 })).bytes, X)).not.toContain("dataTable");
+  });
+
+  it("replaces a whole one with set_range", async () => {
+    const { bytes } = ok(await run(array, { op: "set_range", sheet: "Calc", ref: "C2", values: [[7], [{ formula: "B3*3" }], [9]] }));
+    expect(["C2", "C3", "C4"].map((r) => cell(bytes, r))).toEqual([num("C2", 7), '<c r="C3"><f>B3*3</f></c>', num("C4", 9)]);
+  });
+
+  it("lets a dynamic array go when its first cell is overwritten or deleted", async () => {
+    const over = ok(await run(spill, { op: "set_cell", sheet: "Calc", ref: "C2", value: 7 })).bytes;
+    expect(["C2", "C3", "C4"].map((r) => cell(over, r))).toEqual([num("C2", 7), '<c r="C3"/>', '<c r="C4"/>']);
+    const gone = ok(await run(spill, { ...del, row: 2 })).bytes;
+    expect(["C2", "C3"].map((r) => cell(gone, r))).toEqual(['<c r="C2"/>', '<c r="C3"/>']);
+  });
+
+  it("fills an array formula of one cell down as an array formula, and names a larger one that leaves the new row out", async () => {
+    const single = sheet(num("A1", 2) + num("B1", 3) + '<c r="C1"><f t="array" ref="C1">SUM(A1:B1*2)</f><v>10</v></c><c r="D1" cm="1"><f t="array" ref="D1">SUM(_xlfn._xlws.SORT(A1:B1))</f><v>5</v></c>');
+    const { bytes } = ok(await run(single, { ...row, after: 1, values: [[4, 5]] }));
+    expect(cell(bytes, "C2")).toBe('<c r="C2"><f t="array" ref="C2">SUM(A2:B2*2)</f></c>');
+    expect(cell(bytes, "D2")).toBe('<c r="D2" cm="1"><f t="array" ref="D2">SUM(_xlfn._xlws.SORT(A2:B2))</f></c>');
+    const wide = ok(await run(array, { ...row, after: 4 }));
+    expect(cell(wide.bytes, "C2")).toContain('ref="C2:C4"');
+    expect(wide.warnings.join()).toContain("array formula in C2 (C2:C4)");
+    const dynamic = ok(await run(spill, { ...row, after: 2 })).bytes;
+    expect(part(dynamic, X).match(/<f/g)).toHaveLength(1);
+  });
+});
+
 describe("an edit that changes no value leaves the formula results alone", () => {
   const edit = async (src: Uint8Array, ops: WorkbookEditPlanInput["ops"]) => ok(await editWorkbook(src, { ops }));
   const width = { op: "set_column_width", sheet: "Input", columns: "B", width: 20 } as const;

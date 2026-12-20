@@ -2,10 +2,11 @@ import type { OfficeTools } from "@vatsonai/office-render";
 import { EditError } from "../errors";
 import { OfficePackage } from "../package";
 import { WorkbookEditPlanSchema, type WorkbookEditOp, type WorkbookEditPlanInput } from "../plan";
-import { colToNum, formatRef, parseRef } from "../refs";
+import { colToNum, formatRef, parseRef, type CellPos } from "../refs";
 import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../result";
 import { ZipError } from "../zip";
 import { Book } from "./book";
+import { claimCells, isOneCell, resultBlocks } from "./blocks";
 import { findRow, needSheet, resolveCell, translateFormula, writeCell } from "./cells";
 import { dropCalcChain, lacksResults, recalc, refreshChartCaches, usesShownPrecision, type CellMove } from "./recalc";
 import { applyRowOp, copyRowStyle } from "./rows";
@@ -48,6 +49,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const sheet = needSheet(book, op.sheet);
           if (op.value === undefined && op.formula === undefined && !op.style) throw new EditError("Give value, formula or style");
           const pos = resolveCell(book, sheet, op);
+          if (op.value !== undefined || op.formula !== undefined) claimCells(book, sheet, [pos]);
           const r = writeCell(book, sheet, pos, { value: op.value, formula: op.formula, style: op.style });
           const styleOnly = op.value === undefined && op.formula === undefined;
           if (!styleOnly || (op.style?.numberFormat && usesShownPrecision(book))) {
@@ -61,6 +63,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const sheet = needSheet(book, op.sheet);
           const start = topLeft(op.ref);
           let n = 0;
+          claimCells(book, sheet, cellsGiven(op.values, start));
           op.values.forEach((row, i) =>
             row.forEach((cell, j) => {
               if (cell === null) return;
@@ -99,6 +102,8 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           moves.push({ kind: "insert", sheet: sheet.name, at, count });
           if (op.copyStyle) copyRowStyle(book, sheet, at - 1, at, count);
           const startCol = op.startColumn ? colToNum(op.startColumn) : 1;
+          const written = cellsGiven((op.values ?? []).slice(0, count), { col: startCol, row: at });
+          claimCells(book, sheet, written);
           (op.values ?? []).slice(0, count).forEach((row, i) =>
             row.forEach((cell, j) => {
               if (cell === null) return;
@@ -110,15 +115,24 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           // Columns that compute in the row above compute in the new rows too, unless a value was given.
           let filled = 0;
           if (op.copyStyle && at > 1) {
-            const given = new Set<string>();
-            (op.values ?? []).slice(0, count).forEach((row, i) => row.forEach((cell, j) => cell !== null && given.add(formatRef({ col: startCol + j, row: at + i }))));
+            const given = new Set(written.map(formatRef));
+            const blocks = resultBlocks(book.pkg.need(sheet.part));
+            const rows = count === 1 ? `row ${at}` : `rows ${at} to ${at + count - 1}`;
+            for (const b of blocks) {
+              if (isOneCell(b) || b.dynamic || b.to.row !== at - 1) continue;
+              const cols = Array.from({ length: b.to.col - b.from.col + 1 }, (_, i) => b.from.col + i);
+              if (cols.every((col) => given.has(formatRef({ col, row: at })))) continue;
+              warnings.push(`The ${b.kind} in ${b.ref} (${b.range}) on '${sheet.name}' does not fill ${rows}. If the new cells under it need a result, write it with set_cell.`);
+            }
             for (const c of book.cells(sheet)) {
               const p = parseRef(c.ref);
               if (!p || p.row !== at - 1 || !c.formula) continue;
+              const block = blocks.find((b) => b.ref === c.ref);
+              if (block && !isOneCell(block)) continue;
               for (let r = at; r < at + count; r++) {
                 const ref = formatRef({ col: p.col, row: r });
                 if (given.has(ref)) continue;
-                writeCell(book, sheet, { col: p.col, row: r }, { formula: translateFormula(c.formula, r - p.row, 0) });
+                writeCell(book, sheet, { col: p.col, row: r }, { formula: translateFormula(c.formula, r - p.row, 0), ...(block ? { array: { cm: block.cm } } : {}) });
                 filled++;
               }
             }
@@ -186,6 +200,11 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
 
   const saved = pkg.save();
   return { ok: true, dryRun: !!opts.dryRun, ...(opts.dryRun ? {} : { bytes: saved.bytes }), changes, parts: saved.changes, warnings };
+}
+
+/** The cells that rows of values write to: all but the nulls. */
+function cellsGiven(values: readonly (readonly unknown[])[], start: CellPos): CellPos[] {
+  return values.flatMap((row, i) => row.flatMap((cell, j) => (cell === null ? [] : [{ col: start.col + j, row: start.row + i }])));
 }
 
 /** A short outline for anchors: sheets, their used range, header row and row labels. */
