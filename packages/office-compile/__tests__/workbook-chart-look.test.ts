@@ -87,3 +87,30 @@ describe("workbook chart colours", () => {
     expect(fills(await chartXml({ series: [{ name: "Revenue", values: "B1:B4", color: "00AA55" }] }))).toEqual(["00AA55"]);
   });
 });
+
+describe("shares on workbook pies and doughnuts", () => {
+  const labelsOf = async (chart: object, rows = 4) => firstBetween(await chartXml(chart, 1, rows), "<c:dLbls>", "</c:dLbls>");
+
+  it.each(["pie", "doughnut"])("show by default on a %s, in dark text on a white box", async (type) => {
+    const labels = (await labelsOf({ type }))!;
+    expect(labels).toContain('<c:showPercent val="1"/>');
+    expect(labels).toContain('<c:showVal val="0"/>');
+    expect(firstBetween(labels, "<c:spPr>", "</c:spPr>")).toContain('<a:solidFill><a:srgbClr val="FFFFFF"/>');
+    expect(firstBetween(labels, "<c:txPr>", "</c:txPr>")).toContain(PALETTE.ink);
+  });
+
+  it("set no place: a pie then takes the best fit, and Excel allows none on a doughnut", async () => {
+    for (const type of ["pie", "doughnut"]) expect(await labelsOf({ type })).not.toContain("<c:dLblPos");
+  });
+
+  it("leave out empty slices, and slices of a ring that are too thin for a label", async () => {
+    expect(await labelsOf({ type: "pie" })).toContain('formatCode="[=0]&quot;&quot;;0%" sourceLinked="0"');
+    expect(await labelsOf({ type: "doughnut" })).toContain('formatCode="[&lt;0.03]&quot;&quot;;0%" sourceLinked="0"');
+  });
+
+  it("follow showValues, and stay off by default with more than 8 slices", async () => {
+    expect(await labelsOf({ type: "pie", showValues: false })).toBeUndefined();
+    expect(await labelsOf({ type: "pie" }, 9)).toBeUndefined();
+    expect(await labelsOf({ type: "pie", showValues: true }, 9)).toContain('<c:showPercent val="1"/>');
+  });
+});

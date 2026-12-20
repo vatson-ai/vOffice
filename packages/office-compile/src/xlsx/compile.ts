@@ -585,16 +585,33 @@ function sourceNumFmt(ref: string, ownSheet: string, ctx: Ctx): string | undefin
 }
 
 /**
+ * Percent labels on a pie or doughnut, on by default up to `LABEL_MAX_POINTS`
+ * slices. The white box keeps them readable on every slice, also when a template
+ * or a person recolours it. On a pie the program moves the label of a thin slice
+ * outside. A ring has no such place, so its number format hides shares under 3%.
+ */
+function shareLabels(spec: WorkbookChartSpec, type: "pie" | "doughnut"): X.ChartDataLabel | undefined {
+  if (!(spec.showValues ?? rangeSize(spec.series[0]!.values) <= LABEL_MAX_POINTS)) return undefined;
+  const label = new X.ChartDataLabel()
+    .showPercentage()
+    .setNumFormat(type === "pie" ? '[=0]"";0%' : '[<0.03]"";0%')
+    .setFont(new X.ChartFont().setSize(9).setColor(rgb(PALETTE.ink)))
+    .setFormat(new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb("FFFFFF"))));
+  return type === "pie" ? label.setPosition(X.ChartDataLabelPosition.BestFit) : label;
+}
+
+/**
  * Value labels for a chart: on by default for a plain (not stacked, not combo,
  * single axis) column, bar or line chart with at most `LABEL_MAX_POINTS` points
  * whose number format is known. The post-pass then drops the value axis and its
  * grid, which only repeat the figures.
  */
 function valueLabels(spec: WorkbookChartSpec, ownSheet: string, ctx: Ctx): X.ChartDataLabel | undefined {
+  if (spec.type === "pie" || spec.type === "doughnut") return shareLabels(spec, spec.type);
   const plain = (spec.type === "column" || spec.type === "bar" || spec.type === "line") && !spec.stacked && spec.series.every((s) => !s.secondaryAxis && (!s.type || s.type === spec.type));
   const points = spec.series.reduce((n, s) => n + rangeSize(s.values), 0);
   if (spec.showValues === false || (spec.showValues === undefined && !(plain && points <= LABEL_MAX_POINTS))) return undefined;
-  if (spec.type === "pie" || spec.type === "doughnut" || spec.type === "scatter" || spec.type === "waterfall") return undefined;
+  if (spec.type === "scatter" || spec.type === "waterfall") return undefined;
   const fmt = spec.yAxis?.numFmt ?? sourceNumFmt(spec.series[0]!.values, ownSheet, ctx);
   if (!fmt && spec.showValues === undefined) return undefined;
   let label = new X.ChartDataLabel()

@@ -226,7 +226,7 @@ export const WorkbookChartSchema = z
     totalLast: z.boolean().optional().describe("waterfall: the last point is a total bar, not a change"),
     xAxis: z.object({ title: z.string().max(255).optional() }).strict().optional(),
     legend: z.enum(["bottom", "right", "top", "none"]).optional(),
-    showValues: z.boolean().optional().describe("A value label on every point. Default: on for column, bar and line charts with at most 8 points"),
+    showValues: z.boolean().optional().describe("A value label on every point. Default: on for column, bar, line, pie and doughnut charts with at most 8 points. A pie or doughnut shows percent shares"),
   })
   .strict();
 export type WorkbookChartSpec = z.infer<typeof WorkbookChartSchema>;
