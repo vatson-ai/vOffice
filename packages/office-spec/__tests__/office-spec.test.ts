@@ -160,6 +160,45 @@ describe("WorkbookSpec", () => {
     expect(text).toContain('Cell B10 lies inside table "Commission" (A8:B11, header row 8, data rows 9-11): put its value in sheets[0].tables[0].rows[1][1], or move the cell below row 11');
   });
 
+  const onSheet = (extra: object) =>
+    parseWorkbookSpec({
+      sheets: [{ name: "S", cells: [{ ref: "A1", value: "Jan" }, { ref: "A2", value: "Feb" }, { ref: "B1", value: 5 }, { ref: "B2", value: 7 }], ...extra }],
+    });
+  const chartAt = (anchor: string, size: object = {}) => ({ charts: [{ type: "column", anchor, categories: "A1:A2", series: [{ values: "B1:B2" }], ...size }] });
+  const tableAt = (at: string, rows: number) => ({ tables: [{ at, columns: [{ header: "a" }, { header: "b" }], rows: Array.from({ length: rows }, () => [1, 2]) }] });
+
+  it.each([
+    ["a chart past the last column", chartAt("ZZZ1"), "charts[0].anchor"],
+    ["a chart past the last row", chartAt("A9999999"), "charts[0].anchor"],
+    ["a chart that starts inside the grid and ends right of it", chartAt("XFD1"), "charts[0].anchor"],
+    ["a chart that starts inside the grid and ends below it", chartAt("D1048570"), "charts[0].anchor"],
+    ["a sparkline", { sparklines: [{ at: "ZZZ1", range: "B1:B2" }] }, "sparklines[0].at"],
+    ["a column width", { columns: [{ col: "ZZZ", width: 10 }] }, "columns[0].col"],
+    ["a conditional format", { conditionalFormats: [{ range: "ZZZ1:ZZZ5", rule: { type: "dataBar", color: "FF0000" } }] }, "conditionalFormats[0].range"],
+    ["a validation", { validations: [{ range: "B1:B9999999", type: "whole", min: 1, max: 2 }] }, "validations[0].range"],
+    ["a table that ends right of the grid", tableAt("XFD1", 2), "tables[0].at"],
+    ["a table that ends below the grid", tableAt("D1048575", 5), "tables[0].at"],
+    ["an empty table whose totals row ends below the grid", { tables: [{ at: "D1048575", columns: [{ header: "a" }], rows: [], totalsRow: true }] }, "tables[0].at"],
+  ])("reports %s outside the sheet grid", (_, extra, path) => {
+    const r = onSheet(extra);
+    expect(r.ok).toBe(false);
+    const errs = errors(issuesOf(r));
+    expect(errs.map((e) => e.path)).toEqual([`sheets[0].${path}`]);
+    expect(errs[0]!.message).toContain("XFD1048576");
+  });
+
+  it("accepts parts that end on the last column or row", () => {
+    for (const extra of [
+      chartAt("XEW1"),
+      chartAt("A1048562"),
+      tableAt("XFC1", 2),
+      tableAt("D1048574", 2),
+      { columns: [{ col: "XFD", width: 10 }, { col: "xfd", hidden: true }], sparklines: [{ at: "XFD1", range: "B1:B2" }], validations: [{ range: "XFD1:XFD1048576", type: "whole", min: 1 }] },
+    ]) {
+      expect(issuesOf(onSheet(extra))).toEqual([]);
+    }
+  });
+
   it("first-call errors from the runs show the shape that fixes them", () => {
     const r = parseWorkbookSpec({
       names: [{ name: "N1", ref: "S!$B$2" }],

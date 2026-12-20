@@ -1,7 +1,11 @@
 import type { SpecIssue } from "./common";
 import { looksLikeDateText } from "./dates";
 import {
+  MAX_COLS,
+  MAX_ROWS,
+  type CellAddress,
   type RangeAddress,
+  columnToIndex,
   formatCellRef,
   parseCellRef,
   parseQualifiedRange,
@@ -40,6 +44,9 @@ const LOCALIZED_FUNCTIONS: Record<string, string> = {
   MA: "TODAY",
   ÖSSZEFŰZ: "CONCAT",
 };
+
+const GRID_END = `the last cell is ${formatCellRef({ row: MAX_ROWS - 1, col: MAX_COLS - 1 })}`;
+const inGrid = ({ row, col }: CellAddress) => row < MAX_ROWS && col < MAX_COLS;
 
 const TEXT_NUMBER_RE =
   /^[-+]?\d{1,3}(?:[  .]\d{3})+(?:,\d+)?\s*(?:Ft|HUF|EUR|€|Kč|CZK|%)?$|^[-+]?\d+(?:[.,]\d+)?\s*(?:Ft|HUF|EUR|€|Kč|CZK|%)$/;
@@ -104,6 +111,10 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
     return { ...r, sheet: r.sheet ?? ownSheet };
   };
 
+  const checkOwnRange = (path: string, ref: string) => {
+    if (!parseRangeRef(ref)) err(path, `Range "${ref}" is outside the sheet grid (${GRID_END})`);
+  };
+
   const checkFormula = (path: string, raw: string) => {
     const formula = raw.startsWith("=") ? raw.slice(1) : raw;
     const code = stripStrings(formula);
@@ -148,6 +159,10 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
     const occupied: { path: string; range: RangeAddress }[] = [];
     const seenCells = new Map<string, number>();
 
+    (sheet.columns ?? []).forEach((c, ci) => {
+      if (columnToIndex(c.col.toUpperCase()) >= MAX_COLS) err(`${sp}.columns[${ci}].col`, `Column "${c.col}" is outside the sheet grid (${GRID_END})`);
+    });
+
     sheet.cells.forEach((cell, ci) => {
       const path = `${sp}.cells[${ci}]`;
       const addr = parseCellRef(cell.ref);
@@ -190,6 +205,11 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
         start: at,
         end: { row: at.row + height - 1, col: at.col + table.columns.length - 1 },
       };
+      // A table without rows is written with one empty row.
+      const written = 1 + Math.max(table.rows.length, 1) + (table.totalsRow ? 1 : 0);
+      if (!inGrid({ row: at.row + written - 1, col: range.end.col })) {
+        err(`${path}.at`, `A table of ${table.columns.length} columns and ${written} rows at ${table.at} runs outside the sheet grid (${GRID_END})`);
+      }
       table.rows.forEach((row, ri) => {
         if (row.length !== table.columns.length) {
           err(`${path}.rows[${ri}]`, rowShapeMessage(row, table.columns.map((c) => c.header)));
@@ -268,6 +288,7 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
 
     (sheet.validations ?? []).forEach((v, vi) => {
       const path = `${sp}.validations[${vi}]`;
+      checkOwnRange(`${path}.range`, v.range);
       if (v.type === "list" && !(v.values?.length || v.source)) {
         err(path, "A list validation needs values or a source range");
       }
@@ -283,6 +304,7 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
     });
 
     (sheet.conditionalFormats ?? []).forEach((cf, fi) => {
+      checkOwnRange(`${sp}.conditionalFormats[${fi}].range`, cf.range);
       if (cf.rule.type === "formula") {
         checkFormula(`${sp}.conditionalFormats[${fi}].rule.formula`, cf.rule.formula);
       }
@@ -293,6 +315,13 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
 
     (sheet.charts ?? []).forEach((chart, ki) => {
       const path = `${sp}.charts[${ki}]`;
+      const at = parseCellRef(chart.anchor);
+      const [cols, rows] = [chart.widthCols ?? 8, chart.heightRows ?? 15];
+      if (!at) {
+        err(`${path}.anchor`, `Cell "${chart.anchor}" is outside the sheet grid (${GRID_END})`);
+      } else if (!inGrid({ row: at.row + rows - 1, col: at.col + cols - 1 })) {
+        err(`${path}.anchor`, `A chart of ${cols} columns and ${rows} rows at ${chart.anchor} runs outside the sheet grid (${GRID_END})`);
+      }
       const cats = chart.categories ? checkRange(`${path}.categories`, chart.categories, sheet.name) : null;
       chart.series.forEach((s, i) => {
         const vals = checkRange(`${path}.series[${i}].values`, s.values, sheet.name);
@@ -326,6 +355,7 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
     }
     (sheet.sparklines ?? []).forEach((sl, i) => {
       const path = `${sp}.sparklines[${i}]`;
+      if (!parseCellRef(sl.at)) err(`${path}.at`, `Cell "${sl.at}" is outside the sheet grid (${GRID_END})`);
       const r = checkRange(`${path}.range`, sl.range, sheet.name);
       if (r && r.start.row !== r.end.row && r.start.col !== r.end.col) {
         err(`${path}.range`, "A sparkline reads one row or one column, e.g. B2:M2");
