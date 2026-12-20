@@ -30,7 +30,7 @@
 |---|---|
 | `pnpm verify` | exit 0. Every test passes, 1 skipped in eve-office. No test was skipped or removed on this branch. |
 | `pnpm scorecard` | exit 0. 9/9 briefs pass, none worse than the baseline. |
-| `pnpm validate:ooxml --tests` | exit 0. 0 errors in 1033 files. 5 warnings, when last read all for a test sheet named "History", which Excel opens according to the note in `semantic.ts`. |
+| `pnpm validate:ooxml --tests` | exit 0. 0 errors in 1033 files. 5 warnings, all for a test sheet named "History", which Excel opens according to the note in `semantic.ts`. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
 
