@@ -36,9 +36,10 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 
 - [x] R11, first part. Charts are placed with the real row heights and column widths, and the review reports the cells a chart covers.
 - [x] R10. Optional workbook row heights, used by chart placement and the print fit.
-- [ ] Sheet notes run under a chart. Table in A1:C7, a 100-character note, a 15-row chart at E1: the note is cut off at column E in the render, with no finding. Wrap the note over the free columns or put it below the chart.
+- [x] Sheet notes no longer run under a chart.
 - [ ] A chart anchor outside the grid (`ZZZ1`) passes `parseWorkbookSpec`, then `buildWorkbook` throws a TypeError. Make it a spec issue like the one for cells.
 - [ ] A chart over hidden columns is squeezed. Chart at E1, `widthCols` 6, columns F to H hidden: it prints at half its width and the title wraps. The writer places the corner before the post-pass hides the columns.
+- [ ] A long sheet note shrinks the print. Table in A1:C7, a chart at E1 and a 280-character note on one line: the whole sheet prints at about 65 %, because the note is wider than the table and chart. Wrap a note over the sheet's used width.
 - [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
@@ -63,8 +64,11 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (347), office-tools, ai-sdk-office, office-mcp and eve-office. Scorecard 9/9, none worse. `validate:ooxml` not run: the file structure is unchanged.
 - ee0f691 A sheet takes `rows: [{ row, height }]` in points. Test first: 8 of 9 new tests failed on the unknown key. Rendered a sales sheet with unequal columns, formulas and a chart before and after: a 26 pt height on the row with a 3-line remark became 45.75 pt and the text is whole, the heights followed the added title row, and the chart stays on the page and clear of the source line.
   Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in office-spec (85), office-compile (356), office-render, office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 998 files.
+- e715ada Sheet notes stay clear of charts. Test first: 3 of 5 new tests failed. Rendered before and after: a 101-character note beside a chart was cut off at column E and now wraps over A:D; a chart at A8, right under the table, hid both notes and they now sit below it. Notes with no chart in the way are unchanged.
+  Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (361), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1022 files. Docs `generate:check` not run: no schema or docs change.
 
 ## Landed
 
 - 8fe0882 Excel chart placement on real row heights and column widths (R11, first part).
 - ee0f691 Excel row heights (R10), which completes R11.
+- e715ada Excel sheet notes clear of charts.
