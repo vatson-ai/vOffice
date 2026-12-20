@@ -27,6 +27,7 @@
 - `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` apply. This repository is public: no private documents, secrets, names of private projects or paths from a machine in any file or commit.
 - Run tests of the packages that use the changed package, `eve-office` included.
 - A renderer can recalculate cells and rebuild charts. Check the saved file as well as the picture.
+- Run package tests with `pnpm test` in each package. `turbo run test` has no task here and fails without running one.
 - `sheetSizes` and `placeCharts` in `packages/office-compile/src/xlsx/geometry.ts` are the one source for sheet and chart sizes. Use them in new checks instead of counting columns.
 
 ## Backlog
@@ -34,10 +35,11 @@
 R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
 - [x] R11, first part. Charts are placed with the real row heights and column widths, and the review reports the cells a chart covers.
-- [ ] R10. Optional workbook row heights (`rows: [{ row, height }]` on a sheet). Treat a height as a floor, so wrapped text stays whole. `remapSheet` and the sheet merge in `layout-workbook.ts` must move the rows with the cells. Feed them to `sheetSizes` in `xlsx/geometry.ts` and to `usedHeightPx` in `xlsx/print.ts`, which still assumes 20 px rows. Say in the schema that `widthCols` and `heightRows` count standard 64 x 20 px cells. Render unequal columns and custom rows with native formulas and charts inside the print bounds, then tick R10 and R11 in the first relay.
+- [x] R10. Optional workbook row heights, used by chart placement and the print fit.
 - [ ] Sheet notes run under a chart. Table in A1:C7, a 100-character note, a 15-row chart at E1: the note is cut off at column E in the render, with no finding. Wrap the note over the free columns or put it below the chart.
 - [ ] A chart anchor outside the grid (`ZZZ1`) passes `parseWorkbookSpec`, then `buildWorkbook` throws a TypeError. Make it a spec issue like the one for cells.
 - [ ] A chart over hidden columns is squeezed. Chart at E1, `widthCols` 6, columns F to H hidden: it prints at half its width and the title wraps. The writer places the corner before the post-pass hides the columns.
+- [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
@@ -59,7 +61,10 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 
 - 8fe0882 Excel charts no longer hide filled cells on small rows or narrow columns. Seen in renders: a 12-row chart on a 10 pt sheet hid the total row 12 rows down, and one over 4-wide columns hid 8 notes, both with no finding. Now the first ends at its own rows and the total prints. The second would shrink to 52 %, so it keeps its size and W8 reports the 8 cells.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (347), office-tools, ai-sdk-office, office-mcp and eve-office. Scorecard 9/9, none worse. `validate:ooxml` not run: the file structure is unchanged.
+- ee0f691 A sheet takes `rows: [{ row, height }]` in points. Test first: 8 of 9 new tests failed on the unknown key. Rendered a sales sheet with unequal columns, formulas and a chart before and after: a 26 pt height on the row with a 3-line remark became 45.75 pt and the text is whole, the heights followed the added title row, and the chart stays on the page and clear of the source line.
+  Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in office-spec (85), office-compile (356), office-render, office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 998 files.
 
 ## Landed
 
 - 8fe0882 Excel chart placement on real row heights and column widths (R11, first part).
+- ee0f691 Excel row heights (R10), which completes R11.

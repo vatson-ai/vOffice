@@ -98,7 +98,7 @@
 - [x] 18, 19. Report per-call Word and PowerPoint image coverage, provide a continuation range and label structural and render findings. Verified the first six-image batch still flags a defect on slide nine. Landed in `aff312d`.
 - [x] 26. Check saved numeric chart caches against their local source cells and report broken series bindings separately in preview and scorecard. Verified with seeded and unmodified editable workbooks. Landed in `aff312d`; false warning on empty placeholder caches fixed in `8aeeaa6`.
 - [x] 27, 29. Level 2 Excel previews report print pages and ranges per visible sheet, `print-columns-split` and `chart-split`. The independent cash plan reports page 1 A1:F28 and page 2 G2:H28 with both warnings. Hidden sheets, print areas and multi-page sheets are tested. Landed in `f292609`.
-- [ ] 10, 11. Add optional workbook row heights and use actual dimensions for chart placement. Render unequal columns and custom rows with native formulas and charts inside print bounds.
+- [x] 10, 11. Add optional workbook row heights and use actual dimensions for chart placement. Render unequal columns and custom rows with native formulas and charts inside print bounds.
 - [ ] 12, 20. Build a financial workbook recipe with separate inputs and formula-backed outputs. Changing growth must update outputs and chart caches without losing layout findings during recalculation.
 - [ ] 13, 14, 25. Improve deck chart and stat proportions and align action owners/dates. Flag unreadable density and verify a two-slide repair that retains every fact. Render long titles and labels, one/two stats and both aspect ratios.
 - [ ] 15. Verify editability, source values, baselines, units and label clarity in native charts with multiple series, negatives and long categories.
