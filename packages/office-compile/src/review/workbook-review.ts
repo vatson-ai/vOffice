@@ -13,7 +13,7 @@ import {
   type WorkbookSpec,
 } from "@vatsonai/office-spec";
 import { reviewChartData } from "../xlsx/chart-data";
-import { placeCharts, sheetSizes } from "../xlsx/geometry";
+import { hiddenColumns, placeCharts, sheetSizes, visiblyOverlap } from "../xlsx/geometry";
 import type { ReviewFinding } from "./deck-review";
 
 // Machine half of the workbook look-and-fix loop. Findings are
@@ -377,6 +377,7 @@ function reviewLayout(sheet: SheetSpec, sp: string, chartBoxes: readonly RangeAd
     }
   });
   const boxes: ChartBox[] = [];
+  const hidden = hiddenColumns(sheet);
   (sheet.charts ?? []).forEach((chart, ki) => {
     const path = `${sp}.charts[${ki}]`;
     if (!chart.title?.trim()) warn("W8", `${path}.title`, "Chart has no title; give it one that states the point");
@@ -384,8 +385,8 @@ function reviewLayout(sheet: SheetSpec, sp: string, chartBoxes: readonly RangeAd
       warn("W8", `${path}.yAxis`, "Chart value axis has no numFmt; set the format of the charted figures");
     }
     const box = chartBoxes[ki]!;
-    const under = occupied.filter((o) => rangesOverlap(o.range, box));
-    const other = boxes.find((b) => rangesOverlap(b.range, box));
+    const under = occupied.filter((o) => visiblyOverlap(o.range, box, hidden));
+    const other = boxes.find((b) => visiblyOverlap(b.range, box, hidden));
     if (under.length) {
       warn("W8", `${path}.anchor`, `Chart at ${chart.anchor} covers ${under.length === 1 ? under[0].path : `${under.length} filled cells or tables`}; anchor it beside the data`);
     } else if (other) {

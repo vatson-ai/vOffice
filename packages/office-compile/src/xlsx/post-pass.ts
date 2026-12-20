@@ -1,10 +1,10 @@
 import type { SheetSpec, WorkbookSpec } from "@vatsonai/office-spec";
-import { columnToIndex, indexToColumn, PALETTE, parseQualifiedRange, quoteSheetName } from "@vatsonai/office-spec";
+import { indexToColumn, PALETTE, parseQualifiedRange, quoteSheetName } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 import { stampLang } from "../pptx/post-pass";
 
 // Zip post-pass over the engine's package for features the wasm binding does
-// not expose: sheet tab colours, hidden columns, conditional formatting (with
+// not expose: sheet tab colours, conditional formatting (with
 // its dxf styles), data validation and top-down bar charts, and numbers in a
 // form Excel reads. Plain string edits on known output.
 
@@ -85,22 +85,6 @@ function setTabColor(xml: string, hex: string): string {
   if (/<sheetPr\b[^>]*\/>/.test(xml)) return xml.replace(/<sheetPr\b([^>]*)\/>/, `<sheetPr$1>${tab}</sheetPr>`);
   if (/<sheetPr\b[^>]*>/.test(xml)) return xml.replace(/<sheetPr\b([^>]*)>/, `<sheetPr$1>${tab}`);
   return xml.replace(/(<worksheet\b[^>]*>)/, `$1<sheetPr>${tab}</sheetPr>`);
-}
-
-/** Flags columns hidden; a `<col>` spanning several columns (equal widths) is split around each one. */
-export function hideColumns(xml: string, cols: readonly number[]): string {
-  let out = xml;
-  for (const c of cols) {
-    const n = c + 1;
-    out = out.replace(/<col min="(\d+)" max="(\d+)"([^>]*?)\/>/g, (m, a: string, b: string, attrs: string) => {
-      const min = Number(a);
-      const max = Number(b);
-      if (n < min || n > max || attrs.includes("hidden=")) return m;
-      const part = (lo: number, hi: number, extra = "") => (lo <= hi ? `<col min="${lo}" max="${hi}"${attrs}${extra}/>` : "");
-      return part(min, n - 1) + part(n, n, ' hidden="1"') + part(n + 1, max);
-    });
-  }
-  return out;
 }
 
 const CF_OPERATOR: Record<string, string> = {
@@ -611,7 +595,6 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
       s.tabColor ||
       s.conditionalFormats?.length ||
       s.validations?.length ||
-      s.columns?.some((c) => c.hidden) ||
       s.tables?.some((t) => t.totalsRow || t.rows.some((r) => r.some((c) => typeof c === "object" && c !== null && "formula" in c && c.formula.includes("[@")))) ||
       s.sparklines?.length ||
       s.charts?.length,
@@ -633,8 +616,6 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
     let xml = await qualifyTotalRows(zip, part, await file.async("string"));
     if (long) xml = exponentNumbers(xml);
     if (sheet.tabColor) xml = setTabColor(xml, sheet.tabColor);
-    const hidden = (sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase()));
-    if (hidden.length) xml = hideColumns(xml, hidden);
     const fragment =
       conditionalFormatting(sheet.conditionalFormats ?? [], addDxf, { n: 0 }) +
       dataValidations(sheet.validations ?? [], sheet.name);

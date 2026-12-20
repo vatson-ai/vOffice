@@ -89,4 +89,45 @@ describe("chart placement on the sheet's real rows and columns", () => {
     expect(a!.to.col).toBe(4);
     expect(overlaps(spec)).toEqual([]);
   });
+
+  describe("with hidden columns", () => {
+    const hide = (...cols: string[]) => cols.map((col) => ({ col, hidden: true }));
+
+    it("keeps the chart's full width past the columns that are hidden under it", async () => {
+      const spec = parse({ sheets: [{ name: "S", title: false, columns: hide("F", "G", "H"), cells: data, charts: [chart("E1")] }] });
+      const [a] = await anchors(spec);
+      // Six visible 64 px columns from E, with F to H taking no room: E, I, J, K, L, M.
+      expect(a).toMatchObject({ from: { col: 4 }, to: { col: 13, colOff: 0 } });
+    });
+
+    it("starts a chart anchored on a hidden column at the next visible one", async () => {
+      const spec = parse({ sheets: [{ name: "S", title: false, columns: hide("E", "F"), cells: data, charts: [chart("E1")] }] });
+      const [a] = await anchors(spec);
+      expect(a).toMatchObject({ from: { col: 6 }, to: { col: 12, colOff: 0 } });
+    });
+
+    it("keeps each hidden column's own width for when it is shown again", async () => {
+      const spec = parse({ sheets: [{ name: "S", title: false, columns: [{ col: "F", hidden: true }, { col: "G", hidden: true, width: 30 }, { col: "H", width: 30 }], cells: data, charts: [chart("E1")] }] });
+      const zip = await JSZip.loadAsync(await compileWorkbook(spec));
+      const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+      expect(xml).toMatch(/<col min="6" max="6" width="9.28515625"[^>]*hidden="1"/);
+      expect(xml).toMatch(/<col min="7" max="7" width="30.7109375"[^>]*hidden="1"/);
+      expect(/<col min="8" max="8" width="30.7109375"[^>]*>/.exec(xml)![0]).not.toContain("hidden");
+    });
+
+    it("reports visible cells under the chart, not hidden ones", async () => {
+      const helpers = ["F", "G", "H"].map((c) => ({ ref: `${c}1`, value: 1 }));
+      const sheet = { name: "S", title: false as const, columns: hide("F", "G", "H"), charts: [chart("E1")] };
+      expect(overlaps(parse({ sheets: [{ ...sheet, cells: [...data, ...helpers] }] }))).toEqual([]);
+      // K is the fourth visible column from E; nothing but the real reach of the chart finds it.
+      expect(overlaps(parse({ sheets: [{ ...sheet, cells: [...data, { ref: "K1", value: "Note" }] }] }))).toHaveLength(1);
+    });
+
+    it("does not count a table whose columns under the chart are hidden", async () => {
+      const table = { at: "D1", columns: ["K", "L", "M"].map((header) => ({ header })), rows: [["x", 1, 2]] };
+      const sheet = { name: "S", title: false as const, cells: data, tables: [table], charts: [chart("E1")] };
+      expect(overlaps(parse({ sheets: [{ ...sheet, columns: hide("E", "F") }] }))).toEqual([]);
+      expect(overlaps(parse({ sheets: [{ ...sheet, columns: hide("F") }] }))).toHaveLength(1);
+    });
+  });
 });

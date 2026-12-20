@@ -31,6 +31,20 @@ export interface SheetSizes {
   headerLines: Map<TableSpec, number>;
   /** Cells (normalised ref) whose text wraps, with their line count. */
   wrap: Map<string, number>;
+  /** Hidden columns (0-based). Their width in `widths` is the one they get when shown again. */
+  hidden: ReadonlySet<number>;
+}
+
+export function hiddenColumns(sheet: SheetSpec): ReadonlySet<number> {
+  return new Set((sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase())));
+}
+
+/** True when two ranges share a cell in a column that shows. */
+export function visiblyOverlap(a: RangeAddress, b: RangeAddress, hidden: ReadonlySet<number>): boolean {
+  if (!rangesOverlap(a, b)) return false;
+  const last = Math.min(a.end.col, b.end.col);
+  for (let col = Math.max(a.start.col, b.start.col); col <= last; col++) if (!hidden.has(col)) return true;
+  return false;
 }
 
 /** Default row height in pixels for a font size: 17 px (12.75 pt) up to 10 pt, 20 px (15 pt) at 11 pt, as Excel sets them. */
@@ -89,7 +103,7 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
     for (const [row, height] of given) heights.set(row, Math.max(height, heights.get(row) ?? 0, text.get(row) ?? 0));
   }
 
-  return { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap };
+  return { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap, hidden: hiddenColumns(sheet) };
 }
 
 /**
@@ -147,8 +161,8 @@ const standardSize = (chart: WorkbookChartSpec): ChartSize => ({
   height: (chart.heightRows ?? 15) * DEFAULT_ROW_PX,
 });
 
-// A hidden column counts with its width: the writer places the chart's corner before columns are hidden.
 const colPx = (sizes: SheetSizes, col: number) => {
+  if (sizes.hidden.has(col)) return 0;
   const width = sizes.widths.get(col);
   return width === undefined ? DEFAULT_COL_PX : columnPx(width);
 };
@@ -178,9 +192,8 @@ function chartBox(chart: WorkbookChartSpec, size: ChartSize, sizes: SheetSizes):
   };
 }
 
-/** The tables and filled cells of a sheet, hidden columns left out. */
+/** The tables and filled cells of a sheet. */
 function contentRanges(sheet: SheetSpec): RangeAddress[] {
-  const hidden = new Set((sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase())));
   const out: RangeAddress[] = [];
   for (const t of sheet.tables ?? []) {
     const start = parseCellRef(t.at)!;
@@ -189,7 +202,7 @@ function contentRanges(sheet: SheetSpec): RangeAddress[] {
   }
   for (const c of sheet.cells) {
     const at = parseCellRef(c.ref)!;
-    if (!hidden.has(at.col) && (c.formula || (c.value !== undefined && c.value !== null && c.value !== ""))) out.push({ start: at, end: at });
+    if (c.formula || (c.value !== undefined && c.value !== null && c.value !== "")) out.push({ start: at, end: at });
   }
   return out;
 }
@@ -217,7 +230,7 @@ export function placeCharts(sheet: SheetSpec, sizes: SheetSizes): { size: ChartS
     );
     const clear = options.find((s) => {
       const box = chartBox(chart, s, sizes);
-      return !obstacles.some((o) => rangesOverlap(o, box));
+      return !obstacles.some((o) => visiblyOverlap(o, box, sizes.hidden));
     });
     const size = clear ?? full;
     return { size, box: chartBox(chart, size, sizes) };
@@ -255,7 +268,6 @@ export interface PlacedNote {
 export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly RangeAddress[], notePt: number, fontPt: number): { at: number; notes: PlacedNote[] } {
   const texts = sheet.notes ?? [];
   if (!texts.length) return { at: Number.POSITIVE_INFINITY, notes: [] };
-  const hidden = new Set((sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase())));
   let at = lastUsedRow(sheet) + 2;
   for (;;) {
     let below = at;
@@ -265,7 +277,7 @@ export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly
       const endCol = Math.min(...beside.map((c) => c.start.col)) - 1;
       const oneLine = { text, row, lines: 1, endCol: 0 };
       if (!beside.length) return oneLine;
-      const free = span(0, endCol + 1, (c) => (hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
+      const free = span(0, endCol + 1, (c) => (sizes.hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
       const need = labelWidth(text, notePt, false, fontPt);
       if (need <= free) return oneLine;
       const lines = Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));

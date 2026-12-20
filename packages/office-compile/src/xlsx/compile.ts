@@ -1,7 +1,6 @@
 import {
   type CellStyle,
   type CellValue,
-  columnToIndex,
   FONT_FAMILY,
   hasPlaceholder,
   layoutWorkbookSpec,
@@ -27,7 +26,7 @@ import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
 import { literalChartText, postProcessWorkbook } from "./post-pass";
-import { DEFAULT_COL_PX, planPrintLayout } from "./print";
+import { columnPx, DEFAULT_COL_PX, planPrintLayout } from "./print";
 import { FormatCache, resolveStyle, rgb } from "./styles";
 import { expandWaterfalls, WATERFALL_BASE } from "./waterfall";
 import { withWaitingNotes } from "./chart-data";
@@ -35,8 +34,8 @@ import { headerRowHeight, isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT
 
 // WorkbookSpec -> .xlsx bytes. wasm-xlsxwriter (rust_xlsxwriter) writes cells,
 // formats, tables, merges, notes, names and native charts; a zip post-pass adds
-// what the binding lacks (tab colours, conditional formats, data validation,
-// hidden columns). Cached formula values are 0 here: `buildWorkbook` recalculates.
+// what the binding lacks (tab colours, conditional formats, data validation).
+// Cached formula values are 0 here: `buildWorkbook` recalculates.
 
 const TOTAL_LABEL: Record<string, string> = {
   hu: "Összesen",
@@ -114,10 +113,11 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   }
   for (const [col, width] of widths) ws.setColumnWidth(col, width);
   for (const [row, height] of sizes.heights) ws.setRowHeight(row, height);
-  for (const c of sheet.columns ?? []) {
-    // Hidden columns need a <col> element; the post-pass flags it hidden.
-    const col = columnToIndex(c.col.toUpperCase());
-    if (c.hidden && !widths.has(col)) ws.setColumnWidth(col, 8.43);
+  for (const col of sizes.hidden) {
+    // Width 0 hides a column, and the engine places charts and comments past it. The file keeps
+    // the width set before it, but not the default one: 1 px more brings the column back visible.
+    if (columnPx(widths.get(col) ?? 8.43) === DEFAULT_COL_PX) ws.setColumnWidth(col, 8.5);
+    ws.setColumnWidth(col, 0);
   }
 
   const freeze = sheet.freeze ?? defaultFreeze(sheet);
