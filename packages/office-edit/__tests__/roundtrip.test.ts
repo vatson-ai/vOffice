@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDeck } from "@vatsonai/office-compile";
+import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DECK_SPEC } from "@vatsonai/office-spec";
 import { comparePackages, editDeck, editDocument, editWorkbook, type EditResult, type EditSuccess, type WorkbookEditPlanInput } from "../src/index";
 import { OfficePackage } from "../src/package";
@@ -147,5 +148,51 @@ describe("recalculation keeps results that LibreOffice cannot compute", () => {
   withLibreOffice("keeps the digits Excel saved when the result is the same", async () => {
     const src = foreignWorkbook('<row r="9"><c r="A9"><f>1/3</f><v>0.33333333333333331</v></c><c r="B9"><f>0.1+0.2</f><v>0.30000000000000004</v></c></row>');
     expect(calc((await edit(src, [free])).bytes)).toBe(calc(src));
+  });
+});
+
+describe("an edit that changes no value leaves the formula results alone", () => {
+  const edit = async (src: Uint8Array, ops: WorkbookEditPlanInput["ops"]) => ok(await editWorkbook(src, { ops }));
+  const width = { op: "set_column_width", sheet: "Input", columns: "B", width: 20 } as const;
+  const bold = { op: "set_cell", sheet: "Data", style: { bold: true } } as const;
+  // A result from another day: any recalculation replaces it.
+  const today = '<row r="9"><c r="A9"><f>TODAY()</f><v>40000</v></c></row>';
+  const hand = handWorkbook();
+
+  withLibreOffice("a column width changes one sheet and nothing else", async () => {
+    const src = foreignWorkbook(today);
+    const r = await edit(src, [width]);
+    expect(comparePackages(src, r.bytes)).toMatchObject({ changed: ["xl/worksheets/sheet1.xml"], added: [], removed: [] });
+    expect(r.warnings).toEqual([]);
+    expect(r.changes).toHaveLength(1);
+  });
+
+  it.each(["auto", "never"] as const)("a style keeps the results, the calculation chain and the charts (recalc: %s)", async (recalc) => {
+    const r = ok(await editWorkbook(hand, { ops: [{ ...bold, ref: "B5" }, { ...bold, ref: "D3" }, { ...width, sheet: "Data" }], recalc }));
+    const cmp = comparePackages(hand, r.bytes);
+    expect(cmp).toMatchObject({ added: [], removed: [] });
+    expect(cmp.changed.sort()).toEqual(["xl/styles.xml", "xl/worksheets/sheet1.xml"]);
+    expect(r.warnings).toEqual([]);
+    const s1 = part(r.bytes, "xl/worksheets/sheet1.xml");
+    for (const v of ["<v>370</v>", "<v>110</v>", "<v>37</v>"]) expect(s1).toContain(v);
+    expect((await validatePackage(r.bytes, "xlsx")).issues).toEqual([]);
+  });
+
+  withLibreOffice("a value next to a style still recalculates", async () => {
+    const r = await edit(foreignWorkbook(today), [width, { op: "set_cell", sheet: "Input", ref: "D1", value: 1 }]);
+    expect(part(r.bytes, "xl/worksheets/sheet2.xml")).not.toContain("<v>40000</v>");
+  });
+
+  withLibreOffice("a formula without a saved result is still computed", async () => {
+    const r = await edit(foreignWorkbook('<row r="9"><c r="A9"><f>Input!B1*4</f></c></row>'), [width]);
+    expect(part(r.bytes, "xl/worksheets/sheet2.xml")).toContain("<f>Input!B1*4</f><v>8</v>");
+  });
+
+  withLibreOffice("a number format recalculates when the workbook computes with the numbers as shown", async () => {
+    const pkg = new OfficePackage(hand);
+    pkg.write("xl/workbook.xml", pkg.need("xl/workbook.xml").replace("<calcPr ", '<calcPr fullPrecision="0" '));
+    const r = await edit(pkg.save().bytes, [{ op: "set_cell", sheet: "Data", ref: "E1", style: { numberFormat: "0" } }]);
+    // The rate 0.1 shows as 0, and B8 is the total times the rate.
+    expect(part(r.bytes, "xl/worksheets/sheet1.xml")).toContain("<f>B7*Rate</f><v>0</v>");
   });
 });

@@ -134,6 +134,20 @@ function asksFullCalc(book: Book): boolean {
   return !!calc && ["1", "true"].includes(attr(book.workbookXml, calc, "fullCalcOnLoad") ?? "");
 }
 
+/** True when the workbook computes with the numbers as shown, so a number format changes results. */
+export function usesShownPrecision(book: Book): boolean {
+  const calc = path(parseXml(book.workbookXml), "workbook", "calcPr");
+  return !!calc && ["0", "false"].includes(attr(book.workbookXml, calc, "fullPrecision") ?? "");
+}
+
+/** True when a formula cell has no saved result, as in files that other libraries write. */
+export function lacksResults(book: Book): boolean {
+  return book.sheets().some((s) => {
+    const data = path(parseXml(book.pkg.need(s.part)), "worksheet", "sheetData");
+    return !!data && kids(data, "row").some((row) => kids(row, "c").some((c) => kid(c, "f") && !kid(c, "v")));
+  });
+}
+
 /** Sets fullCalcOnLoad so Excel recalculates when it opens the file. */
 export function markFullCalc(book: Book): void {
   const xml = book.workbookXml;

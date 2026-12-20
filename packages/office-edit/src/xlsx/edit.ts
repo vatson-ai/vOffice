@@ -7,7 +7,7 @@ import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../resu
 import { ZipError } from "../zip";
 import { Book } from "./book";
 import { findRow, needSheet, resolveCell, translateFormula, writeCell } from "./cells";
-import { dropCalcChain, recalc, refreshChartCaches, type CellMove } from "./recalc";
+import { dropCalcChain, lacksResults, recalc, refreshChartCaches, usesShownPrecision, type CellMove } from "./recalc";
 import { applyRowOp, copyRowStyle } from "./rows";
 import { updateWorkbookChart } from "./charts";
 import { addSheet, renameSheet } from "./sheets";
@@ -38,7 +38,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
   const refsBefore = refErrors();
   const touched = new Set<string>();
   const moves: CellMove[] = [];
-  let formulasChanged = false;
+  let valuesChanged = false;
   let chartsChanged = false;
   const failed = await runOps(
     parsed.plan.ops,
@@ -49,9 +49,12 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           if (op.value === undefined && op.formula === undefined && !op.style) throw new EditError("Give value, formula or style");
           const pos = resolveCell(book, sheet, op);
           const r = writeCell(book, sheet, pos, { value: op.value, formula: op.formula, style: op.style });
-          touched.add(sheet.name.toLowerCase());
-          formulasChanged = true;
-          const what = op.value === undefined && op.formula === undefined ? "style" : `${q(r.before || "(empty)")} -> ${q(r.after || "(empty)")}`;
+          const styleOnly = op.value === undefined && op.formula === undefined;
+          if (!styleOnly || (op.style?.numberFormat && usesShownPrecision(book))) {
+            touched.add(sheet.name.toLowerCase());
+            valuesChanged = true;
+          }
+          const what = styleOnly ? "style" : `${q(r.before || "(empty)")} -> ${q(r.after || "(empty)")}`;
           return `'${sheet.name}'!${r.ref}${op.column ? ` (${op.column} / ${op.row})` : ""}: ${what}${op.style && (op.value !== undefined || op.formula !== undefined) ? " + style" : ""}`;
         }
         case "set_range": {
@@ -67,7 +70,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
             }),
           );
           touched.add(sheet.name.toLowerCase());
-          formulasChanged = true;
+          valuesChanged = true;
           const width = Math.max(...op.values.map((r) => r.length));
           const end = formatRef({ col: start.col + Math.max(0, width - 1), row: start.row + op.values.length - 1 });
           return `'${sheet.name}'!${formatRef(start)}:${end}: ${n} cell${n === 1 ? "" : "s"} written${op.style ? " + style" : ""}`;
@@ -80,7 +83,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const sheet = needSheet(book, op.sheet);
           const r = deleteSheet(book, sheet);
           warnings.push(...r.warnings);
-          formulasChanged = true;
+          valuesChanged = true;
           for (const s of book.sheets()) touched.add(s.name.toLowerCase());
           return r.summary;
         }
@@ -129,7 +132,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
             );
           }
           touched.add(sheet.name.toLowerCase());
-          formulasChanged = true;
+          valuesChanged = true;
           return `'${sheet.name}': inserted ${count} row${count === 1 ? "" : "s"} at row ${at}; ${report.formulas} formula${report.formulas === 1 ? "" : "s"} and ${report.refs} range${report.refs === 1 ? "" : "s"} shifted${filled ? `; ${filled} formula${filled === 1 ? "" : "s"} filled down from row ${at - 1}` : ""}${grow ? `; ranges that ended on row ${at - 1} (totals, table, charts) now take in the new rows` : ""}`;
         }
         case "delete_rows": {
@@ -138,7 +141,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const report = applyRowOp(book, sheet, { kind: "delete", at, count: op.count });
           moves.push({ kind: "delete", sheet: sheet.name, at, count: op.count });
           touched.add(sheet.name.toLowerCase());
-          formulasChanged = true;
+          valuesChanged = true;
           if (report.removed.length) warnings.push(`Deleting rows ${at}-${at + op.count - 1} on '${sheet.name}' removed: ${report.removed.join(", ")}`);
           return `'${sheet.name}': deleted row${op.count === 1 ? "" : "s"} ${at}${op.count > 1 ? `-${at + op.count - 1}` : ""}; ${report.formulas} formula${report.formulas === 1 ? "" : "s"} and ${report.refs} range${report.refs === 1 ? "" : "s"} shifted`;
         }
@@ -146,7 +149,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           await addSheet(book, op.sheet, op.position);
           moves.push({ kind: "add", sheet: op.sheet.name });
           touched.add(op.sheet.name.toLowerCase());
-          formulasChanged = true;
+          valuesChanged = true;
           return `added sheet ${q(op.sheet.name)}${op.position ? ` at tab ${op.position}` : ""}`;
         }
         case "update_chart": {
@@ -160,7 +163,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const n = renameSheet(book, sheet, op.to);
           moves.push({ kind: "rename", from: sheet.name, to: op.to });
           touched.add(op.to.toLowerCase());
-          formulasChanged = true;
+          valuesChanged = true;
           return `renamed sheet ${q(sheet.name)} to ${q(op.to)}; ${n} formula part${n === 1 ? "" : "s"} updated`;
         }
       }
@@ -169,9 +172,10 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
   );
   if (failed) return failed;
 
-  if (formulasChanged) dropCalcChain(book);
-  // A chart-only edit changes no cell: nothing to recalculate.
-  const r = formulasChanged || !chartsChanged ? await recalc(book, parsed.plan.recalc, opts.tools, { bytes, moves }) : { by: null, updated: 0, errors: [], note: undefined };
+  if (valuesChanged) dropCalcChain(book);
+  // Styles, column widths and chart edits change no value. A recalculation would only replace saved results
+  // on cells the plan did not name (TODAY(), or what LibreOffice computes differently).
+  const r = valuesChanged || (!chartsChanged && lacksResults(book)) ? await recalc(book, parsed.plan.recalc, opts.tools, { bytes, moves }) : { by: null, updated: 0, errors: [], note: undefined };
   if (r.note) warnings.push(r.note);
   if (r.by) changes.push(`recalculated with LibreOffice: ${r.updated} cached formula result${r.updated === 1 ? "" : "s"} updated`);
   for (const e of r.errors.slice(0, 10)) warnings.push(`'${e.sheet}'!${e.ref}${e.formula ? ` =${e.formula}` : ""} evaluates to ${e.error}`);
