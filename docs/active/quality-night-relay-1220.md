@@ -14,9 +14,9 @@
 
 ## For the founder
 
-- Every check on pull request 63 is green at `5b41c5c`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
+- Every check on pull request 63 is green at `b4b264a`, CodeQL included. Nine CodeQL alerts were there before `869c578`.
 - `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
-- The work is on the mission, but narrow so far: sixteen of twenty-six changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
+- The work is on the mission, but narrow so far: seventeen of twenty-seven changes are for Excel, three for Word and seven for PowerPoint. Edit safety in Excel and Word comes next.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -37,7 +37,7 @@
 
 ## Health
 
-2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `13dcdca`, `256bd08`, `eb332a5`, `535d78b` and `d3e040d` `pnpm verify`, `pnpm scorecard` and the docs check were run again: exit 0.
+2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. After `13dcdca`, `256bd08`, `eb332a5`, `535d78b`, `d3e040d` and `7fd6c35` `pnpm verify`, `pnpm scorecard` and the docs check were run again: exit 0.
 
 | Gate | Result |
 |---|---|
@@ -46,7 +46,7 @@
 | `pnpm validate:ooxml --tests` | exit 0. 0 errors and 2 warnings in 1637 files. Both warnings are the known "History" sheet names, see the standing rules. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
-| Checks on pull request 63 | All green at `bf2b68a`, CodeQL included (0 open alerts). Also green at `5b41c5c`. |
+| Checks on pull request 63 | All green at `bf2b68a`, CodeQL included (0 open alerts). Also green at `b4b264a`. |
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
@@ -84,7 +84,8 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] **A chart keeps old numbers when the edit changes an input on another sheet.** Reproduced: `Calc!B2` is `=10*Input!B1`, the chart on Calc reads `Calc!B2:B3`. After `set_cell` on `Input!B1` from 2 to 5 the saved cells are 50 and 100, but the saved chart still has 20 and 40, with no warning. Cause: `editWorkbook` passes only the sheets the ops name to `refreshChartCaches`. Let `recalc` report the sheets where it changed a result, and add them. Keep the test that a style edit changes no chart.
+- [x] A chart keeps old numbers when the edit changes an input on another sheet. Done in `7fd6c35`.
+- [ ] A chart that reads a defined name keeps old numbers, with no warning. Reproduced: with `[0]!Vals` (Calc!B2:B3) or `(Calc!$B$2,Calc!$B$3)` as the series, `Input!B1` from 2 to 5 saves 50 and 100 in the cells and leaves 20 and 40 in the chart. Work out names that stand for a plain range and lists of ranges in `refreshChartCaches`; for a name with a formula (`OFFSET`) and for whole columns, say in a warning that the chart can be old.
 - [ ] A dynamic array that now needs fewer cells saves `#N/A`. Reproduced: `FILTER(B2:B4,B2:B4>0)` over C2:C4, with B3 set to 0, saves `#N/A` in C4 and in the total, and warns about both. Excel would shrink the array to two cells and give a total. Shrink the saved range to what the formula returns. Take care not to drop a real `#N/A`, and compute again what reads the array.
 - [x] Array cells that are missing from the file: a row inserted inside a dynamic array, and files that hold only the first cell. Done in `d3e040d`.
 - [ ] `set_cell` with a new formula on a one-cell array formula (`{=SUM(A1:A3*B1:B3)}`) writes a plain formula. Excel may then read one row only. Not reproduced yet; keep it an array formula if the result differs.
@@ -118,11 +119,11 @@ The last five. Older ones are one line each under "Landed". The full entries of 
 
 For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. CodeQL is green for all but the newest, which is not pushed yet.
 
-- 13dcdca Excel results that rest on an add-in stay when `IFERROR`, `ISERROR` or `COUNT` hides the failure, and so do the cells that read them. Before, 4200 became 0 with no warning. Three of six new tests failed first; the others guard what must still update. `validate:ooxml --tests` was not run, because the file structure is the same; three edited files pass the schema check. The pictures before and after are equal: the cells lie outside the print area, so the proof is the saved file.
 - 256bd08 Formulas over a kept Excel result are computed from it. Before, with a kept 4200, a new `=B2+1` was saved as 1 and a total stayed 4700 after its other input went from 500 to 1500. Now they are 4201 and 5700, and the chart follows. Two of three new tests failed for the wrong value, the third for the missing name in the warning. Two older tests now expect 4 and 7 cells in the warning, not 5 and 11, because their readers are computed; the saved values they check are the same. One page rendered before and after. `validate:ooxml --tests` was not run; the edited file passes the schema check.
 - eb332a5 Every cell that an array formula or a data table fills is refreshed by a workbook edit. Before, with B3 changed to 900, C3 stayed 400 beside a total of 2600, and the chart stayed old, with no warning; now both show 1800. All five new tests failed first. One page rendered before and after: the pictures are equal, because LibreOffice computes arrays again on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 - 535d78b Workbook edits keep array formulas and data tables whole. Before, a row insert inside `{=B2:B4*2}` put a second formula and a 0 into the table and the chart, a delete or a write over its first cell left plain numbers, and an insert above a data table turned its saved 10 and 20 into 50 and 50. Now the first three are errors that say what to do, and the input cell of the data table follows. 13 of 14 new tests failed first. Five pages rendered. The two edited files pass the schema check; `validate:ooxml --tests` was not run.
 - d3e040d Workbook edits fill array formula cells that the file does not contain. Before, with only C2 of `{=B2:B4*2}` in the file, C3 and C4 stayed missing beside a total of 2600 and the chart had one point; now 1800 and 200 are saved and the chart has three. A row inserted inside `SORT` had the same gap. Two of three new tests failed first; the third guards a kept add-in array. Two pages rendered before and after: equal, because LibreOffice computes arrays again on open, so the proof is the saved file. Seven edited files pass the schema check; `validate:ooxml --tests` was not run.
+- 7fd6c35 A workbook edit refreshes charts whose numbers rest on an edited cell of another sheet. Before, with `Input!B1` set from 2 to 5, the cells showed 50 and 100 but the saved chart kept 20 and 40. It also stops a wipe found on the way: a chart that reads `Calc!SomeName` or `Calc!$B:$B` lost its saved numbers when that sheet was edited. Two of three new tests failed first; the third guards charts that must not change. One page rendered before and after: equal, because LibreOffice rebuilds charts on open, so the proof is the saved file. It passes the schema check; `validate:ooxml --tests` was not run.
 
 ## Landed
 
@@ -150,3 +151,4 @@ The five commits in the log above have landed too.
 - 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour.
 - 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none.
 - 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero.
+- 13dcdca Excel results that rest on an add-in stay when `IFERROR`, `ISERROR` or `COUNT` hides the failure.
