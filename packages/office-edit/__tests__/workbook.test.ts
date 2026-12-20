@@ -130,6 +130,22 @@ describe("editWorkbook on a hand-written workbook", () => {
     expect(part(r.bytes, "xl/worksheets/sheet1.xml")).toContain("<f>SUM(B3:B8)</f>");
   });
 
+  it("keeps a page break above the row it stands over", async () => {
+    const pkg = new OfficePackage(src);
+    const name = "xl/worksheets/sheet1.xml";
+    pkg.write(name, pkg.need(name).replace("<drawing ", '<rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing '));
+    const withBreak = pkg.save().bytes;
+    const breakAfter = async (op: object) => {
+      const r = ok(await editWorkbook(withBreak, { ops: [{ sheet: "Data", ...op }], recalc: "never" } as Parameters<typeof editWorkbook>[1], { tools: null }));
+      return /<brk id="(\d+)"/.exec(part(r.bytes, name))?.[1];
+    };
+    // Row 11 starts the page: it can hold a chart, with an empty row 10 above it.
+    expect(await breakAfter({ op: "delete_rows", row: 10 })).toBe("9");
+    expect(await breakAfter({ op: "delete_rows", row: 11 })).toBeUndefined();
+    expect(await breakAfter({ op: "insert_rows", before: 11, count: 2 })).toBe("12");
+    expect(await breakAfter({ op: "insert_rows", before: 5, count: 1 })).toBe("11");
+  });
+
   it("a running sum keeps to its own rows when the block grows", async () => {
     const pkg = new OfficePackage(src);
     const xml = pkg.need("xl/worksheets/sheet1.xml");

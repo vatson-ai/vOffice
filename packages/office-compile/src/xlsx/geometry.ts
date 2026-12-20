@@ -409,3 +409,61 @@ export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly
     at = below;
   }
 }
+
+/** Filled rows directly above a chart, up to this many, are its heading and stay with it. */
+const MAX_HEADING_ROWS = 2;
+
+/**
+ * Rows (0-based) that must start a new printed page, so that no page edge cuts a
+ * chart that fits on one page. The break goes above the chart's heading, and above
+ * the charts and the table beside it when they fit on the new page too.
+ */
+export function chartPageBreaks(
+  sheet: SheetSpec,
+  named: ReadonlyMap<string, CellStyle>,
+  sizes: SheetSizes,
+  fontPt: number,
+  charts: readonly { row: number; height: number }[],
+  pagePx: number,
+): number[] {
+  if (!charts.length) return [];
+  const tables = (sheet.tables ?? []).map(tableRange);
+  const inTable = (row: number) => tables.some((t) => row >= t.start.row && row <= t.end.row);
+  const filled = new Map(sheet.cells.filter(isFilled).map((c) => [parseCellRef(c.ref)!.row, 0]));
+  const text = textHeights(sheet, named, sizes.widths, sizes.wrap, fontPt, filled);
+  const px = (row: number) => (sizes.heights.has(row) ? rowPx(sizes, row) : Math.max(sizes.rowPx, Math.round(((text.get(row) ?? 0) * 4) / 3)));
+  const lastRow = Math.max(...charts.map((c) => c.row));
+  const tops = [0];
+  for (let r = 0; r <= lastRow; r++) tops.push(tops[r]! + px(r));
+  const bottom = (c: { row: number; height: number }) => tops[c.row]! + c.height;
+  if (Math.max(...charts.map(bottom)) <= pagePx) return [];
+  const repeated = span(0, sheet.print?.repeatRows ?? 0, px);
+  // The program's own page edge can differ from this estimate by a little.
+  const slack = sizes.rowPx;
+
+  const breaks: number[] = [];
+  for (let start = 0; start <= lastRow; ) {
+    const edge = tops[start]! + pagePx - (start > 0 ? repeated : 0);
+    let next = start + 1;
+    while (next <= lastRow && tops[next + 1]! <= edge) next++;
+    const room = pagePx - repeated - slack;
+    const cut = charts.filter((c) => c.row > start && c.row < next && bottom(c) > edge - slack && c.height <= room).sort((a, b) => a.row - b.row)[0];
+    if (!cut) {
+      start = next;
+      continue;
+    }
+    const allowed = (row: number) => row > start && bottom(cut) - tops[row]! <= room;
+    const crossed = (row: number) => charts.filter((c) => c.row < row && bottom(c) > tops[row]! + EDGE_PX).map((c) => c.row);
+    let at = cut.row;
+    for (let above = crossed(at); above.length; above = crossed(at)) at = Math.min(...above);
+    if (!allowed(at)) at = cut.row;
+    const table = tables.find((t) => t.start.row < at && t.end.row >= at && t.end.row < next);
+    if (table && allowed(table.start.row) && !crossed(table.start.row).length) at = table.start.row;
+    let heading = at;
+    while (heading > 0 && filled.has(heading - 1) && !inTable(heading - 1)) heading--;
+    if (at - heading <= MAX_HEADING_ROWS && allowed(heading) && !crossed(heading).length) at = heading;
+    breaks.push(at);
+    start = at;
+  }
+  return breaks;
+}

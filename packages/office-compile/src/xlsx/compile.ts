@@ -21,7 +21,7 @@ import {
 } from "@vatsonai/office-spec";
 import * as X from "wasm-xlsxwriter";
 import { chartPalette, textWidth } from "../pptx/layout";
-import { type ChartSize, defaultRowPx, lastUsedRow, placeCharts, placeNotes, sheetSizes } from "./geometry";
+import { chartPageBreaks, type ChartSize, defaultRowPx, lastUsedRow, placeCharts, placeNotes, sheetSizes } from "./geometry";
 import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from "./number-formats";
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
@@ -76,15 +76,16 @@ export async function compileWorkbook(written: WorkbookSpec, opts: CompileWorkbo
     wb.setProperties(new X.DocProperties().setTitle(spec.title));
   }
 
+  const breaks = new Map<string, number[]>();
   for (const sheet of spec.sheets) {
     const ws = wb.addWorksheet();
     ws.setName(sheet.name);
-    writeSheet(ws, sheet, { spec, formats, named, sheetByLower });
+    breaks.set(sheet.name, writeSheet(ws, sheet, { spec, formats, named, sheetByLower }));
   }
   for (const n of spec.names ?? []) {
     wb.defineName(n.name, `=${n.ref}`);
   }
-  return finishMetadata(await postProcessWorkbook(wb.saveToBufferSync(), spec), opts.provenance);
+  return finishMetadata(await postProcessWorkbook(wb.saveToBufferSync(), spec, breaks), opts.provenance);
 }
 
 interface Ctx {
@@ -94,7 +95,8 @@ interface Ctx {
   sheetByLower: ReadonlyMap<string, string>;
 }
 
-function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
+/** Writes one sheet and returns the rows (0-based) that start a new printed page. */
+function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx): number[] {
   const { formats, named } = ctx;
   // Money and amounts in the accounting style; every plain percent on the sheet at one precision.
   const percent = percentDecimals([
@@ -221,7 +223,11 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     if (n.lines > 1 && n.endCol > 0) ws.mergeRange(n.row, 0, n.row, n.endCol, "", fmt);
     ws.writeStringWithFormat(n.row, 0, n.text, fmt);
   }
-  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notes.at ? noteShift : 0));
+  const shiftOf = (row: number) => (row >= notes.at ? noteShift : 0);
+  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, shiftOf(placed[i]!.box.start.row)));
+  if (print.fitPage) return [];
+  const printed = placed.map((p) => ({ row: p.box.start.row + shiftOf(p.box.start.row), height: p.size.height }));
+  return chartPageBreaks(sheet, named, sizes, ctx.spec.font!.size!, printed, print.pagePx);
 }
 
 /** A note line under the sheet's tables: small, italic, grey. */

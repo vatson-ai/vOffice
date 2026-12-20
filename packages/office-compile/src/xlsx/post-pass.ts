@@ -579,7 +579,14 @@ export function waterfallChart(xml: string): string {
   return out;
 }
 
-export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec): Promise<Uint8Array> {
+/** Page breaks above the given rows (0-based). */
+function rowBreaks(rows: readonly number[]): string {
+  if (!rows.length) return "";
+  const items = rows.map((r) => `<brk id="${r}" max="16383" man="1"/>`).join("");
+  return `<rowBreaks count="${rows.length}" manualBreakCount="${rows.length}">${items}</rowBreaks>`;
+}
+
+export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec, breaks: ReadonlyMap<string, readonly number[]> = new Map()): Promise<Uint8Array> {
   const spaced = spec.sheets.some((s) => s.tables?.some((t) => t.columns.some((c) => /[\t\n\r]/.test(c.header))));
   const long = spec.sheets.some((s) => s.cells.some((c) => longNumber(c.value)) || s.tables?.some((t) => t.rows.some((r) => r.some(longNumber))));
   const needs = long || spaced || spec.sheets.some(
@@ -612,6 +619,8 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
       conditionalFormatting(sheet.conditionalFormats ?? [], addDxf, { n: 0 }) +
       dataValidations(sheet.validations ?? [], sheet.name);
     if (fragment) xml = insertBeforeFirst(xml, AFTER_VALIDATIONS, fragment);
+    const pages = rowBreaks(breaks.get(sheet.name) ?? []);
+    if (pages) xml = insertBeforeFirst(xml, AFTER_VALIDATIONS.slice(AFTER_VALIDATIONS.indexOf("colBreaks")), pages);
     xml = addWorksheetExt(xml, sparklineExt(sheet.sparklines ?? [], sheet.name));
     zip.file(part, xml);
   }

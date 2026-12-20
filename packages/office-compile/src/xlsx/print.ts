@@ -130,6 +130,8 @@ export interface PrintLayout {
   /** Fit to one page: the sheet is a little taller than a page, so a second page would hold only its last rows. */
   fitPage: boolean;
   usedPx: number;
+  /** Height of the sheet that one printed page holds, in sheet pixels. */
+  pagePx: number;
 }
 
 function planPrintWidth(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string) {
@@ -156,5 +158,6 @@ export function planPrintLayout(sheet: SheetSpec, widths: ReadonlyMap<number, nu
   const usedH = notes ? usedHeightPx(sheet, rows, notes) : contentH;
   const scale = Math.min(usedPx > 0 ? pageWidth / usedPx : 1, pageHeight / Math.max(usedH, 1), 1);
   const fitPage = sheet.print?.fitWidth !== false && usedH > pageHeight && contentH <= pageHeight * FIT_PAGE_OVERFLOW && scale >= MIN_PAGE_SCALE;
-  return { paper, landscape, fitWidth, fitPage, usedPx };
+  const widthScale = fitWidth && usedPx > 0 ? Math.min(pageWidth / usedPx, 1) : 1;
+  return { paper, landscape, fitWidth, fitPage, usedPx, pagePx: pageHeight / widthScale };
 }

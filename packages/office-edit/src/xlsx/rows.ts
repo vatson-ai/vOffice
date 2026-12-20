@@ -69,13 +69,14 @@ function rewriteSheet(xml: string, sheetName: string, target: string, op: RowOp,
         if (active !== undefined) tag = withAttr(tag, "activeCell", shiftRange(active, op) ?? "A1");
         if (c.local === "brk") {
           const id = Number(attr(xml, c, "id"));
-          const r = mapRow(id, op);
-          if (r === null) gone = true;
-          else tag = withAttr(tag, "id", String(r));
+          // The id is the last row before the break; the break belongs to the row under it.
+          const r = mapRow(id + 1, op);
+          if (r === null || r === 1) gone = true;
+          else tag = withAttr(tag, "id", String(r - 1));
         }
         if (gone && REMOVABLE.has(c.local)) {
           splices.push({ start: c.start, end: c.end, text: "" });
-          report.removed.push(`${c.local} ${attr(xml, c, "ref") ?? attr(xml, c, "sqref") ?? ""}`.trim());
+          report.removed.push(c.local === "brk" ? `page break above row ${Number(attr(xml, c, "id")) + 1}` : `${c.local} ${attr(xml, c, "ref") ?? attr(xml, c, "sqref") ?? ""}`.trim());
           continue;
         }
         if (gone && c.local === "dimension") tag = withAttr(tag, "ref", "A1");
