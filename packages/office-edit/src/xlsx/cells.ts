@@ -47,7 +47,7 @@ export function resolveCell(book: Book, sheet: SheetInfo, t: { ref?: string; col
 }
 
 /** XML element name with the prefix the sheet uses (`row` or `x:row`). */
-function named(prefixOf: XmlNode, local: string): string {
+export function named(prefixOf: XmlNode, local: string): string {
   const i = prefixOf.name.indexOf(":");
   return i >= 0 ? `${prefixOf.name.slice(0, i)}:${local}` : local;
 }
@@ -157,7 +157,7 @@ export function writeCell(book: Book, sheet: SheetInfo, pos: CellPos, w: CellWri
   return { ref, before: before ? (before.formula !== undefined ? `=${before.formula}` : before.text) : "", after: afterText };
 }
 
-function fixSpans(tag: string, col: number): string {
+export function fixSpans(tag: string, col: number): string {
   const m = /\bspans="(\d+):(\d+)"/.exec(tag);
   if (!m) return tag;
   const a = Math.min(Number(m[1]), col);
@@ -165,19 +165,19 @@ function fixSpans(tag: string, col: number): string {
   return tag.replace(m[0], `spans="${a}:${b}"`);
 }
 
-function grownDimension(xml: string, dim: XmlNode, pos: CellPos): string {
+export function grownDimension(xml: string, dim: XmlNode, first: CellPos, last = first): string {
   const tag = startTag(xml, dim);
   const ref = attr(xml, dim, "ref") ?? "A1";
   const [a, b] = ref.split(":");
-  const p = parseRef(a!) ?? pos;
-  const q = parseRef(b ?? a!) ?? pos;
-  const lo = { col: Math.min(p.col, q.col, pos.col), row: Math.min(p.row, q.row, pos.row) };
-  const hi = { col: Math.max(p.col, q.col, pos.col), row: Math.max(p.row, q.row, pos.row) };
+  const p = parseRef(a!) ?? first;
+  const q = parseRef(b ?? a!) ?? last;
+  const lo = { col: Math.min(p.col, q.col, first.col), row: Math.min(p.row, q.row, first.row) };
+  const hi = { col: Math.max(p.col, q.col, last.col), row: Math.max(p.row, q.row, last.row) };
   const next = lo.col === hi.col && lo.row === hi.row ? formatRef(lo) : `${formatRef(lo)}:${formatRef(hi)}`;
   return withAttr(tag, "ref", next) + (dim.selfClosing ? "" : xml.slice(dim.openEnd, dim.end));
 }
 
-function columnStyle(xml: string, ws: XmlNode, col: number): string | undefined {
+export function columnStyle(xml: string, ws: XmlNode, col: number): string | undefined {
   const cols = kid(ws, "cols");
   if (!cols) return undefined;
   for (const c of kids(cols, "col")) {

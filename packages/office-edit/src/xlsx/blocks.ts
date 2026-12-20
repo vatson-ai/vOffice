@@ -1,8 +1,8 @@
 import { EditError } from "../errors";
 import { formatRef, mapRow, parseRef, type CellPos, type RowOp } from "../refs";
-import { applySplices, attr, startTag, withAttr } from "../xml";
-import type { Book, SheetInfo } from "./book";
-import { resultCells, type ResultBlock } from "./cells";
+import { applySplices, attr, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
+import { rowNumber, type Book, type SheetInfo } from "./book";
+import { columnStyle, fixSpans, grownDimension, named, resultCells, type ResultBlock } from "./cells";
 
 // Array formulas and data tables: one formula that fills a block of cells.
 // Excel refuses an edit that cuts such a block, except for a dynamic array,
@@ -74,4 +74,62 @@ export function checkRowOp(book: Book, sheet: SheetInfo, op: RowOp): void {
       }
     }
   }
+}
+
+/** Adds the cells of `refs` that the sheet does not have yet, empty and in the style of their row or column. */
+export function addMissingCells(book: Book, sheet: SheetInfo, refs: readonly string[]): void {
+  const wanted = new Map<number, Set<number>>();
+  for (const p of refs.map(parseRef)) if (p) wanted.set(p.row, (wanted.get(p.row) ?? new Set()).add(p.col));
+  if (!wanted.size) return;
+  const xml = book.pkg.need(sheet.part);
+  const ws = path(parseXml(xml), "worksheet")!;
+  const data = kid(ws, "sheetData");
+  if (!data || data.selfClosing) return;
+  const rows = kids(data, "row").map((node) => ({ node, number: rowNumber(xml, node), cells: kids(node, "c").map((c) => ({ c, col: parseRef(attr(xml, c, "r") ?? "")?.col })) }));
+  // Rows and cells may go without their number. They are not missing then.
+  if (rows.some((r) => !r.number || r.cells.some((c) => !c.col))) return;
+
+  const columns = new Map<number, string | undefined>();
+  const emptyCell = (row: number, col: number, rowStyle?: string): string => {
+    if (!columns.has(col)) columns.set(col, columnStyle(xml, ws, col));
+    const style = rowStyle ?? columns.get(col);
+    return `<${named(data, "c")} r="${formatRef({ row, col })}"${style && style !== "0" ? ` s="${style}"` : ""}/>`;
+  };
+  const splices: Splice[] = [];
+  const added: CellPos[] = [];
+  for (const { node, number, cells } of rows) {
+    const have = new Set(cells.map((c) => c.col));
+    const cols = [...(wanted.get(number) ?? [])].filter((col) => !have.has(col)).sort((a, b) => a - b);
+    wanted.delete(number);
+    if (!cols.length) continue;
+    const rowStyle = attr(xml, node, "customFormat") === "1" ? attr(xml, node, "s") : undefined;
+    const tag = cols.reduce(fixSpans, startTag(xml, node));
+    if (node.selfClosing) {
+      splices.push({ start: node.start, end: node.end, text: `${tag.replace(/\s*\/>$/, ">")}${cols.map((col) => emptyCell(number, col, rowStyle)).join("")}</${node.name}>` });
+    } else {
+      splices.push({ start: node.start, end: node.openEnd, text: tag });
+      let i = 0;
+      for (const col of cols) {
+        while (i < cells.length && cells[i]!.col! < col) i++;
+        const at = cells[i]?.c.start ?? node.closeStart;
+        splices.push({ start: at, end: at, text: emptyCell(number, col, rowStyle) });
+      }
+    }
+    added.push(...cols.map((col) => ({ row: number, col })));
+  }
+  let next = 0;
+  for (const [number, set] of [...wanted].sort((a, b) => a[0] - b[0])) {
+    while (next < rows.length && rows[next]!.number < number) next++;
+    const at = rows[next]?.node.start ?? data.closeStart;
+    const cols = [...set].sort((a, b) => a - b);
+    splices.push({ start: at, end: at, text: `<${named(data, "row")} r="${number}">${cols.map((col) => emptyCell(number, col)).join("")}</${named(data, "row")}>` });
+    added.push(...cols.map((col) => ({ row: number, col })));
+  }
+  if (!added.length) return;
+  const dim = kid(ws, "dimension");
+  if (dim) {
+    const edge = (pick: (...n: number[]) => number): CellPos => added.reduce((a, b) => ({ row: pick(a.row, b.row), col: pick(a.col, b.col) }));
+    splices.push({ start: dim.start, end: dim.end, text: grownDimension(xml, dim, edge(Math.min), edge(Math.max)) });
+  }
+  book.pkg.write(sheet.part, applySplices(xml, splices));
 }

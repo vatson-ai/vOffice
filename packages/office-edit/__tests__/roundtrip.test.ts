@@ -295,6 +295,34 @@ describe("an edit refreshes every cell that an array formula or a data table fil
     expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
   });
 
+  describe("cells that are missing from the file", () => {
+    const n = (ref: string, v: number) => `<c r="${ref}"><v>${v}</v></c>`;
+    const order = (xml: string) => [...xml.matchAll(/<c r="([A-Z]+\d+)"/g)].map((m) => m[1]);
+
+    withLibreOffice("get a result when a library saved only the first cell", async () => {
+      const src = sheet([`${n("A1", 1)}<c r="B1"><f t="array" ref="B1:C4">A1:A4*Input!C1</f><v>5</v></c>${n("D1", 7)}`, n("A2", 2) + n("D2", 8), n("A3", 3)]);
+      const r = await edit(src, [{ op: "set_cell", sheet: "Input", ref: "C1", value: 4 }]);
+      const xml = calc(r.bytes);
+      expect(["B1", "C1", "B2", "C2", "B3", "C3", "B4", "C4"].map((ref) => saved(xml, ref))).toEqual(["|4", "|4", "|8", "|8", "|12", "|12", "|0", "|0"]);
+      expect(order(xml)).toEqual(["A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2", "A3", "B3", "C3", "B4", "C4"]);
+      expect((await validatePackage(r.bytes, "xlsx")).issues).toEqual([]);
+    });
+
+    withLibreOffice("get a result when a row goes into a dynamic array", async () => {
+      const src = sheet([n("A1", 3) + '<c r="B1" cm="1"><f t="array" ref="B1:B3">_xlfn._xlws.SORT(A1:A3)</f><v>1</v></c>', n("A2", 2) + n("B2", 2), n("A3", 1) + n("B3", 3)]);
+      const xml = calc((await edit(src, [{ op: "insert_rows", sheet: "Calc", before: 2, values: [[9]] }])).bytes);
+      expect(["B1", "B2", "B3", "B4"].map((ref) => saved(xml, ref))).toEqual(['cm="1"|1', "|2", "|3", "|9"]);
+    });
+
+    withLibreOffice("stay out when LibreOffice cannot compute the formula", async () => {
+      const src = sheet(['<c r="A1"><f t="array" ref="A1:A2">MYADDIN(Input!B1:B2)</f><v>42</v></c>']);
+      const r = await edit(src, [{ op: "set_cell", sheet: "Input", ref: "C1", value: 7 }]);
+      expect(saved(calc(r.bytes), "A1")).toBe("|42");
+      expect(calc(r.bytes)).not.toContain("#NAME?");
+      expect(r.warnings).toHaveLength(1);
+    });
+  });
+
   it("refuses a value in a cell that the formula fills, but takes one beside it", async () => {
     const r = await editWorkbook(arrays, { ops: [{ op: "set_cell", sheet: "Calc", ref: "B2", value: 1 }], recalc: "never" });
     expect(r.ok).toBe(false);

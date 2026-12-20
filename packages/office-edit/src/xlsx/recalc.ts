@@ -3,6 +3,7 @@ import { OfficePackage } from "../package";
 import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
+import { addMissingCells } from "./blocks";
 import { resultCells, unshare } from "./cells";
 import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
 
@@ -236,6 +237,10 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   const { bytes } = book.pkg.save();
   const result = await recalcWorkbook(bytes, { tools: found });
   const values = formulaValues(result.bytes);
+  // Some libraries save only the first cell of an array formula, and a row that goes into a dynamic array is empty.
+  for (const s of book.sheets()) {
+    addMissingCells(book, s, [...(values.get(s.name.toLowerCase()) ?? [])].flatMap(([ref, r]) => (r.filledBy && r.v !== "" ? [ref] : [])));
+  }
   const changes = changedValues(book, values);
   // Add-ins, LAMBDA, cube and pivot functions fail in LibreOffice but not in Excel. A cell that
   // already failed here before the edit says nothing about the edit, so its saved result stays.
@@ -278,6 +283,8 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
     });
   }
   const isFixed = new Set(fixed.map(({ change: c }) => cellKey(c.sheet, c.ref)));
+  // A cell without a saved result stays empty when the formula that fills it keeps its results.
+  for (const c of changes) if (c.saved === undefined && isFixed.has(cellKey(c.sheet, c.source))) isFixed.add(cellKey(c.sheet, c.ref));
   let applied = changes.filter((c) => !isFixed.has(cellKey(c.sheet, c.ref)));
   let errors = result.errors;
   if ([...uncomputed].some((key) => !isFixed.has(key))) {
