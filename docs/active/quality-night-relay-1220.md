@@ -42,8 +42,9 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 - [x] Charts, sparklines, column widths, tables, conditional formats and validations outside the grid are spec errors.
 - [x] Charts over hidden columns keep their size.
 - [x] A long sheet note no longer shrinks the print.
-- [ ] Sheet notes print alone on page 2. Seen: a two-column table of 43 rows at A1 with three short notes prints the notes on a page of their own; with 45 rows the sheet is fitted onto one page. `usedHeightPx` in `print.ts` does not count the note rows, or the room they make above a chart anchored below them.
+- [x] Sheet notes no longer print alone on page 2, or push the chart below them over the page edge.
 - [ ] A long text cell shrinks the print like a long note did. Seen: a 280-character text alone in A1 over a two-column table prints the sheet at about 38 %. Decide between a wrap over the page width, as `placeNotes` does, and a review finding. Keep titles and the cell's own style as they are.
+- [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
 - [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
@@ -76,6 +77,8 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (366), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 999 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 - 2f54626 A sheet note wider than the printed page wraps over the page, or over a table that is wider than the page. Test first: 4 of 5 new tests failed (the 5th guards a near chart). Rendered before and after with a 280-character note: a three-column table printed at about 40 % and one with a chart at about 55 %; both now print at full size with the note on 2 or 3 lines. Under a 16-column table the note ran past the table and now ends with it.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (371), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1030 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
+- 837dacb The one-page print fit counts the sheet notes. Test first: 3 of 5 new tests failed (the other 2 guard sheets that must not shrink). Rendered before and after: a 43-row table printed its three notes alone on page 2, and a chart under the notes was cut by the page break; both now print whole on one page, a little smaller. A sheet that was fitted before stays fitted unless its notes would take it under 70 %.
+  Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (376), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml` not run: only a page setup value changes. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 
 ## Landed
 
@@ -85,3 +88,4 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 - 7ed9966 Workbook parts outside the sheet grid are spec errors.
 - cc4d29e Excel charts keep their size over hidden columns.
 - 2f54626 Excel prints keep their size with a long sheet note.
+- 837dacb Excel sheet notes stay on the page of their table.
