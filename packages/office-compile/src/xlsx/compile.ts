@@ -104,7 +104,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   const accounting = ctx.spec.accounting !== false;
   formats.numFmt = (f) => percentFormat(accounting ? accountingFormat(f, ctx.spec.locale) : f, percent);
 
-  const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!);
+  const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!, ctx.spec.locale);
   const { widths, headerLines } = sizes;
   const placed = placeCharts(sheet, sizes);
   const notes = placeNotes(sheet, sizes, placed.map((p) => p.box), NOTE_STYLE.fontSize!, ctx.spec.font!.size!, printedWidthPx(sheet, widths, ctx.spec.locale));
@@ -158,12 +158,19 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     ws.mergeRange(r.start.row, r.start.col, r.end.row, r.end.col, "", fmt);
   }
 
+  for (const [ref, endCol] of sizes.spans) {
+    const { row, col } = parseCellRef(ref)!;
+    const cell = cellByRef.get(ref);
+    ws.mergeRange(row, col, row, endCol, "", formats.get({ valign: "top", ...resolveStyle(cell?.role, cell?.style, named), wrap: true }));
+  }
+
   const styleOf = (c: SheetSpec["cells"][number]) => resolveStyle(c.role ?? (c.formula ? "calc" : undefined), c.style, named);
   for (const cell of sheet.cells) {
     const { row, col } = parseCellRef(cell.ref)!;
     let style = styleOf(cell);
     const placeholder = cell.placeholder === true || (typeof cell.value === "string" && hasPlaceholder(cell.value));
     if (sizes.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
+    if (sizes.spans.has(formatCellRef({ row, col })) && !style.valign) style = { ...style, valign: "top" };
     if (cell.role === "header" && !style.align) {
       // A header over a figure sits right like the figures under it (the first filled cell below, past blank rows).
       const below = firstFilledBelow(cellByRef, row, col);

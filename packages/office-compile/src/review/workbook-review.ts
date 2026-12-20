@@ -270,7 +270,7 @@ export function reviewWorkbookSpec(spec: WorkbookSpec): ReviewFinding[] {
     const sp = `sheets[${si}]`;
     reviewCells(sheet, sp, styleOf, isRead, (formula) => linksToText(formula, sheet.name), warn);
     reviewTables(sheet, sp, warn);
-    reviewLayout(sheet, sp, placeCharts(sheet, sheetSizes(sheet, named, spec.font?.size ?? TYPE_SCALE.workbook.body)).map((p) => p.box), warn);
+    reviewLayout(sheet, sp, placeCharts(sheet, sheetSizes(sheet, named, spec.font?.size ?? TYPE_SCALE.workbook.body, spec.locale)).map((p) => p.box), warn);
   });
   out.push(...reviewChartData(spec));
   return out;

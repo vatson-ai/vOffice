@@ -11,7 +11,7 @@ import {
   type WorkbookChartSpec,
 } from "@vatsonai/office-spec";
 import { fitLabels, labelWidth, wrapLines } from "./label-fit";
-import { columnPx, DEFAULT_COL_PX, DEFAULT_ROW_PX, rowPx } from "./print";
+import { columnPx, DEFAULT_COL_PX, DEFAULT_ROW_PX, printedWidthPx, rowPx } from "./print";
 import { fitHeader, headerRowHeight, isFigureColumn } from "./table-layout";
 import { resolveStyle } from "./styles";
 import { estimateColumnWidths, tableDataWidth } from "./widths";
@@ -31,6 +31,8 @@ export interface SheetSizes {
   headerLines: Map<TableSpec, number>;
   /** Cells (normalised ref) whose text wraps, with their line count. */
   wrap: Map<string, number>;
+  /** Wrapped cells (normalised ref) that run over the empty cells to their right, with the last column (0-based) they take. */
+  spans: Map<string, number>;
   /** Hidden columns (0-based). Their width in `widths` is the one they get when shown again. */
   hidden: ReadonlySet<number>;
 }
@@ -52,7 +54,7 @@ export function defaultRowPx(fontPt: number): number {
   return fontPt <= 10 ? 17 : Math.ceil(fontPt * 1.8);
 }
 
-export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyle>, fontPt: number): SheetSizes {
+export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyle>, fontPt: number, locale: string): SheetSizes {
   const explicit = new Map<number, number>();
   for (const c of sheet.columns ?? []) {
     if (c.width !== undefined) explicit.set(columnToIndex(c.col.toUpperCase()), c.width);
@@ -89,6 +91,8 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
   // A label outside tables with a filled cell to its right is not clipped: its column grows, or it wraps.
   const labels = fitLabels(sheet, named, widths, fontPt);
   for (const [col, width] of labels.widths) widths.set(col, width);
+  const sizes: SheetSizes = { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap, spans: new Map(), hidden: hiddenColumns(sheet) };
+  wrapLongTexts(sheet, named, sizes, fontPt, printedWidthPx(sheet, widths, locale));
   const labelRows = new Map<number, number>();
   for (const [ref, lines] of labels.wrap) {
     const row = parseCellRef(ref)!.row;
@@ -103,7 +107,77 @@ export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyl
     for (const [row, height] of given) heights.set(row, Math.max(height, heights.get(row) ?? 0, text.get(row) ?? 0));
   }
 
-  return { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap, hidden: hiddenColumns(sheet) };
+  for (const [row, height] of heights) if (height > MAX_ROW_PT) heights.set(row, MAX_ROW_PT);
+  return sizes;
+}
+
+/** Tallest row Excel allows, in points. */
+const MAX_ROW_PT = 409;
+/** Text this large is a title: it stays on one line. */
+const TITLE_PT = 13;
+/** A text may run this much past the page on one line: the fitted print gets less than a tenth smaller. */
+const PAGE_OVERRUN = 1.1;
+
+/**
+ * Wraps the texts that would run past the printed page and shrink the whole
+ * print, or under a chart. A text alone in its row takes the empty cells to its
+ * right, up to the page edge or the chart. A text with other cells in its row
+ * stays in its own column, so a list keeps its columns.
+ */
+function wrapLongTexts(sheet: SheetSpec, named: ReadonlyMap<string, CellStyle>, sizes: SheetSizes, fontPt: number, maxPx: number): void {
+  const pageCol = lastColumnWithin(sizes, maxPx);
+  const cellsInRow = new Map<number, number>();
+  for (const c of sheet.cells) {
+    const { row } = parseCellRef(c.ref)!;
+    cellsInRow.set(row, (cellsInRow.get(row) ?? 0) + 1);
+  }
+  const blocks = [...(sheet.merges ?? []), ...(sheet.autofilter ? [sheet.autofilter] : []), ...(sheet.sparklines ?? []).map((s) => s.at)].map((r) => parseRangeRef(r)!);
+  blocks.push(...(sheet.tables ?? []).map(tableRange));
+  const merged = new Set((sheet.merges ?? []).map((m) => formatCellRef(parseRangeRef(m)!.start)));
+  const charts = (sheet.charts ?? []).map((c) => chartBox(c, standardSize(c), sizes));
+
+  for (const c of sheet.cells) {
+    if (typeof c.value !== "string" || !c.value.trim() || c.formula) continue;
+    const at = parseCellRef(c.ref)!;
+    const ref = formatCellRef(at);
+    const style = resolveStyle(c.role, c.style, named);
+    const pt = style.fontSize ?? fontPt;
+    if (style.wrap || (style.align && style.align !== "left") || pt >= TITLE_PT) continue;
+    if (sizes.wrap.has(ref) || merged.has(ref) || sizes.hidden.has(at.col) || at.col > pageCol) continue;
+    const alone = cellsInRow.get(at.row) === 1 && !blocks.some((b) => at.row >= b.start.row && at.row <= b.end.row);
+    const beside = alone ? charts.filter((b) => b.start.col > at.col && at.row >= b.start.row && at.row <= b.end.row) : [];
+    const endCol = Math.min(pageCol, ...beside.map((b) => b.start.col - 1));
+    const indent = style.indent ?? 0;
+    const need = labelWidth(c.value, pt, Boolean(style.bold), fontPt);
+    const overrun = beside.length || sheet.print?.fitWidth === false ? 1 : PAGE_OVERRUN;
+    if (need + indent <= freeWidth(sizes, at.col, endCol) * overrun) continue;
+    const last = alone ? endCol : at.col;
+    sizes.wrap.set(ref, linesWithin(c.value, need, freeWidth(sizes, at.col, last) - indent));
+    if (last > at.col) sizes.spans.set(ref, last);
+  }
+}
+
+/** The last column (0-based) that ends within `maxPx` of the sheet's left edge. */
+function lastColumnWithin(sizes: SheetSizes, maxPx: number): number {
+  let col = 0;
+  for (let px = colPx(sizes, 0); col < 16_383 && (px += colPx(sizes, col + 1)) <= maxPx; ) col++;
+  return col;
+}
+
+/** Width in character units of the visible columns `from` to `to`. */
+function freeWidth(sizes: SheetSizes, from: number, to: number): number {
+  return span(from, to - from + 1, (c) => (sizes.hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
+}
+
+/** Lines a text takes in `free` character units when it needs `need` (more than `free`) on one line. */
+function linesWithin(text: string, need: number, free: number): number {
+  return Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));
+}
+
+function tableRange(t: TableSpec): RangeAddress {
+  const start = parseCellRef(t.at)!;
+  const rows = Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
+  return { start, end: { row: start.row + rows, col: start.col + t.columns.length - 1 } };
 }
 
 /**
@@ -194,12 +268,7 @@ function chartBox(chart: WorkbookChartSpec, size: ChartSize, sizes: SheetSizes):
 
 /** The tables and filled cells of a sheet. */
 function contentRanges(sheet: SheetSpec): RangeAddress[] {
-  const out: RangeAddress[] = [];
-  for (const t of sheet.tables ?? []) {
-    const start = parseCellRef(t.at)!;
-    const rows = Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
-    out.push({ start, end: { row: start.row + rows, col: start.col + t.columns.length - 1 } });
-  }
+  const out = (sheet.tables ?? []).map(tableRange);
   for (const c of sheet.cells) {
     const at = parseCellRef(c.ref)!;
     if (c.formula || (c.value !== undefined && c.value !== null && c.value !== "")) out.push({ start: at, end: at });
@@ -269,8 +338,7 @@ export interface PlacedNote {
 export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly RangeAddress[], notePt: number, fontPt: number, maxPx: number): { at: number; notes: PlacedNote[] } {
   const texts = sheet.notes ?? [];
   if (!texts.length) return { at: Number.POSITIVE_INFINITY, notes: [] };
-  let pageCol = 0;
-  for (let px = colPx(sizes, 0); pageCol < 16_383 && (px += colPx(sizes, pageCol + 1)) <= maxPx; ) pageCol++;
+  const pageCol = lastColumnWithin(sizes, maxPx);
   let at = lastUsedRow(sheet) + 2;
   for (;;) {
     let below = at;
@@ -279,10 +347,10 @@ export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly
       const beside = charts.filter((c) => c.start.row < at && c.end.row >= row);
       const endCol = Math.min(pageCol, ...beside.map((c) => c.start.col - 1));
       const oneLine = { text, row, lines: 1, endCol: 0 };
-      const free = span(0, endCol + 1, (c) => (sizes.hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
+      const free = freeWidth(sizes, 0, endCol);
       const need = labelWidth(text, notePt, false, fontPt);
       if (need <= free) return oneLine;
-      const lines = Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));
+      const lines = linesWithin(text, need, free);
       if (beside.length && (free <= 1 || lines > MAX_NOTE_LINES)) below = Math.max(below, ...beside.map((c) => c.end.row + 2));
       return { text, row, lines, endCol };
     });
