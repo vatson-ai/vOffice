@@ -14,13 +14,14 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: eleven of fourteen changes are for Excel. The last three are for Word. PowerPoint has no change yet, so a deck item is now first in the backlog.
+- The work is on the mission, but narrow so far: eleven of fifteen changes are for Excel, three for Word and one for PowerPoint. Deck items are now first in the backlog.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
 - A Word table row added after a label merged over several rows now goes under the whole group; before, it took the other rows over. Checked against the Office schemas and in LibreOffice, not in Word.
 - A Word edit that changes the value of a calculated field (a cross-reference, a date) now replaces the field with plain text and warns. Otherwise Word calculates the field again and silently undoes the edit. Links and tables of contents keep their field. `replace_text` skips a match that is only a page number. Say so if you want fields never removed. Not checked in Word itself.
 - `validate:ooxml --tests` does not see files made by office-edit: its hook only catches files zipped by JSZip. That is how tracked changes in a wrong order stayed unnoticed. The fix is in `tooling`, outside the scope of this run. Do you want it?
+- Deck charts with few bars now have slimmer bars, and long category names stay level. Checked in LibreOffice and against the Office schemas, not in PowerPoint.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
 
 ## Health
@@ -52,6 +53,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - The shell keeps its folder between commands. Start each command with a full path, and run long gates in the background with the output in `.loop/tmp`.
 - LibreOffice cannot compute everything Excel can. Before you trust an error from a recalculation of a file made elsewhere, compare it with a recalculation of the file before the edit.
 - `validate:ooxml --tests` skips edited files. Write them to a folder and run `node tooling/ooxml-check/run.ts <folder>`.
+- pptxgenjs drops a label rotation of 0. `LEVEL_LABELS_DEG` in `pptx/post-pass.ts` is how the compiler asks for level labels.
 - The fuzz tests use random specs, so the number of files in `validate:ooxml --tests` changes from run to run. A `bad_sheet_name` warning for "History" comes from a name in `test-fixtures/arbitraries.ts` and is expected. Look into any other warning.
 - `reviewedDocument()` in `packages/office-edit/__tests__/fixtures.ts` has merged cells, typed numbers and tracked changes. Use it for Word edit tests. `fieldDocument()` has fields and a symbol; `fieldDocument(true)` has the same fields in the short form.
 
@@ -59,7 +61,10 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
+- [x] R13. Deck chart and number proportions. Rendered 16 slides in both aspect ratios; bar widths and tilted names are fixed, and the other faults seen are the next three items.
+- [ ] The first and third series colours of a deck chart are almost the same dark blue (`chartPalette` in `pptx/layout.ts`), so two lines of four, or two pie slices, cannot be told apart in the legend. Check the colours pairwise, also with other theme accents.
+- [ ] Waterfall value labels are dark text on grey, green and red bars, hard to read. Pie and doughnut labels are white on light orange and light grey slices. Choose the label colour per series or slice with `textOn`, or put the labels outside.
+- [ ] A horizontal bar chart on a slide shows its categories from bottom to top, so the first one in the spec is last, and its legend is reversed ("Plan, Revenue"). Try a reversed category axis and check that the value axis stays at the bottom.
 - [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
@@ -85,8 +90,6 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 The last five. Older ones are one line each under "Landed"; their full entries are in this file at `04cc9e1`.
 
-- 32128be Edits keep Excel results that LibreOffice cannot compute. Found by the new round-trip probe: a changed label on one sheet turned eight saved results on another into `#NAME?`, `#VALUE!` or `#REF!`. Test first: 4 of 5 recalculation tests failed; the 25 round-trip tests passed. Rendered before and after: a chart over an add-in column was empty and its cells read `#NAME?`; now the numbers and bars stay. Errors that the edit causes are still written and reported.
-  Gates: `pnpm verify`, docs `generate:check` exit 0 (office-edit 98 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1033 files. Not checked in Excel itself, only in LibreOffice.
 - 57d3463 Edits that only set styles or column widths leave formula results alone. Test first: 3 tests failed for the right reason, 2 more failed on a fixture without a styles part and were rewritten before the fix. Compared the saved files: a wider column and one bold cell rewrote `TODAY()` on another sheet and dropped `calcChain.xml`; now only the sheet and the styles change, also with `recalc: "never"`. The renders are the same, because LibreOffice works out `TODAY()` itself. Formulas without a saved result are still computed, and so is a number format in a workbook that computes with the numbers as shown.
   Gates: `pnpm verify`, docs `generate:check` exit 0 (office-edit 104 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1030 files. Not checked in Excel itself.
 - af57690 Word edits keep merged rows and tracked changes right. Found by running every Word op on a hand-made reviewed contract: 23 schema errors, now 0. Test first: 6 new tests failed. Rendered before and after: a row "South" added after "North", merged over three months, took over February and March; now it sits under all three. A copied row kept another author's insertion mark, and "Smith & Co" lost its "&" in deletions.
@@ -95,6 +98,8 @@ The last five. Older ones are one line each under "Landed"; their full entries a
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-edit 129 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1019 files; 27 edited files checked apart, 0 errors. Note references were tested with a symbol, not a real footnote. Not checked in Word itself.
 - 7a76e07 Word fields in the short form (`w:fldSimple`) follow the field rules. Test first: the field tests now run on both forms, and 8 failed on the short one. Rendered before and after in LibreOffice: changing the cross-reference "2" to "3" left a "2" on the page, because the field was calculated again, and now shows "3". A page number was changed along with other text, and a tracked delete left an empty field. A field that the edit does not change keeps its bytes; a tracked deletion writes it in the long form, so that its codes can be marked as deleted.
   Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-edit 148 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1043 files; 21 files checked apart (20 edited and their source), 0 errors. Not checked in Word itself.
+- c24e8f3 Deck charts keep slim bars and level category names (R13). Test first: 6 of 9 new tests failed for the right reason. Rendered 16 slides in 16:9 and 4:3 before and after: one column was 6.7 inches wide and is now 2, two bars were 1.4 inches thick and are now 0.8, and six long region names beside a key figure were tilted over half of the chart and now stand level on up to four lines. Names that do not fit level are left to the program as before. Number slides with one and two figures needed no change.
+  Gates: `pnpm verify`, docs `generate:check` exit 0 (office-compile 395 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1108 files. Not checked in PowerPoint itself. LibreOffice hyphenates some level names.
 
 ## Landed
 
@@ -112,3 +117,4 @@ The last five. Older ones are one line each under "Landed"; their full entries a
 - af57690 Word edits keep merged rows and write valid tracked changes (issue 33, second part).
 - d78561f Word edits keep fields, symbols and note references.
 - 7a76e07 Word edits treat short fields like any other field.
+- c24e8f3 Deck charts keep slim bars and level category names (R13).
