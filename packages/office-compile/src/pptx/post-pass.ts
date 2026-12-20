@@ -1,7 +1,7 @@
 import { luminance, PALETTE, splitPlaceholders } from "@vatsonai/office-spec";
 import { rasteriseSvg } from "@vatsonai/office-render";
 import JSZip from "jszip";
-import { chartPalette, mix } from "./layout";
+import { chartPalette, mix, textOn } from "./layout";
 
 // Zip post-pass over pptxgenjs output: drop content-type overrides that point
 // at parts the engine never wrote (it declares one slideMaster override per
@@ -58,7 +58,7 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
 
   for (const part of [...parts].filter((p) => /^ppt\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(part)!.async("string");
-    const next = waterfallBase(fixChart(xml, lang, bodyFont));
+    const next = sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont)));
     if (next !== xml) zip.file(part, next);
   }
 
@@ -159,6 +159,18 @@ export function waterfallBase(xml: string): string {
   }
   if (!/<c:legendEntry>/.test(out)) out = out.replace(/(<c:legend>\s*<c:legendPos [^>]*\/>)/, "$1<c:legendEntry><c:idx val=\"0\"/><c:delete val=\"1\"/></c:legendEntry>");
   return out;
+}
+
+/** pptxgenjs gives all labels of a pie or doughnut one colour. Each share takes the colour that reads on its own slice. */
+export function sliceLabels(xml: string): string {
+  return xml.replace(/<c:(pieChart|doughnutChart)>[\s\S]*?<\/c:\1>/g, (group) => {
+    const index = (part: string) => /<c:idx val="(\d+)"/.exec(part)?.[1];
+    const fills = new Map(between(group, "<c:dPt>", "</c:dPt>").map((point) => [index(point), /<c:spPr>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(point)?.[1]]));
+    return group.replace(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g, (label) => {
+      const fill = fills.get(index(label));
+      return fill ? label.replace(/(<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val=")[0-9A-Fa-f]{6}/, (_m, head: string) => head + textOn(fill)) : label;
+    });
+  });
 }
 
 /**
