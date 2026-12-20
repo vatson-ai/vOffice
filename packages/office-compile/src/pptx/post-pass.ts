@@ -1,6 +1,7 @@
 import { luminance, PALETTE, splitPlaceholders } from "@vatsonai/office-spec";
 import { rasteriseSvg } from "@vatsonai/office-render";
 import JSZip from "jszip";
+import { topDownBarChart } from "../xlsx/post-pass";
 import { chartPalette, mix } from "./layout";
 import { sliceLabels } from "./round-chart";
 import { stackLabels } from "./stack-labels";
@@ -61,7 +62,7 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
   const frames = await chartFrames(zip, [...parts]);
   for (const part of [...parts].filter((p) => /^ppt\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(part)!.async("string");
-    const next = stackLabels(sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont)), frames.get(part)), frames.get(part));
+    const next = stackLabels(sliceLabels(waterfallBase(topDownBarChart(fixChart(xml, lang, bodyFont))), frames.get(part)), frames.get(part));
     if (next !== xml) zip.file(part, next);
   }
 

@@ -1047,7 +1047,8 @@ function addPlainChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: numbe
     catAxisLabelFontFace: ctx.bodyFont,
     catAxisMajorTickMark: "none" as const,
     valAxisMajorTickMark: "none" as const,
-    ...(horizontal ? { catAxisLabelFontSize: CATEGORY_LABEL_PT } : categoryLabels(chart.categories, plotW)),
+    // The post-pass turns the category axis of a bar chart top-down, where "low" would put the value axis labels at the top.
+    ...(horizontal ? { catAxisLabelFontSize: CATEGORY_LABEL_PT, catAxisLabelPos: "low" as const, valAxisLabelPos: "nextTo" as const } : categoryLabels(chart.categories, plotW)),
     catAxisLabelColor: axisColor,
     catAxisLineShow: true,
     catAxisLineColor: mix(c.ink, c.paper, 0.7),
