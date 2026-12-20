@@ -29,6 +29,7 @@
 - A renderer can recalculate cells and rebuild charts. Check the saved file as well as the picture.
 - Run package tests with `pnpm test` in each package. `turbo run test` has no task here and fails without running one.
 - `sheetSizes` and `placeCharts` in `packages/office-compile/src/xlsx/geometry.ts` are the one source for sheet and chart sizes. Use them in new checks instead of counting columns.
+- `setColumnWidth(col, 0)` hides a column in the Excel engine and keeps a width set before it. Charts and comments are then placed past it.
 
 ## Backlog
 
@@ -38,7 +39,7 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 - [x] R10. Optional workbook row heights, used by chart placement and the print fit.
 - [x] Sheet notes no longer run under a chart.
 - [x] Charts, sparklines, column widths, tables, conditional formats and validations outside the grid are spec errors.
-- [ ] A chart over hidden columns is squeezed. Chart at E1, `widthCols` 6, columns F to H hidden: it prints at half its width and the title wraps. The writer places the corner before the post-pass hides the columns.
+- [x] Charts over hidden columns keep their size.
 - [ ] A long sheet note shrinks the print. Table in A1:C7, a chart at E1 and a 280-character note on one line: the whole sheet prints at about 65 %, because the note is wider than the table and chart. Wrap a note over the sheet's used width.
 - [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
@@ -68,6 +69,8 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (361), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1022 files. Docs `generate:check` not run: no schema or docs change.
 - 7ed9966 Workbook parts past XFD1048576 are spec errors that name the field. Test first: 11 cases, 10 seen failing because the spec passed (the 11th, an empty table with totals, was added with the fix). A probe of every cell reference, not only charts: a chart, sparkline, column width or table out there crashed the build, and a conditional format or validation wrote `sqref="ZZZ1:ZZZ5"` to the file. Parts that end exactly on the last column or row still build.
   Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in office-spec (97), office-compile (361), office-render (137), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. No pictures compared and `validate:ooxml` not run: only the spec check changed, not the writer.
+- cc4d29e Excel charts keep their size over hidden columns. Test first: 4 of 5 new tests failed. Rendered before and after with F to H hidden under a chart at E1: it printed at half its width with a wrapped title, and now prints six columns wide with the title on one line. A chart or comment on a hidden column starts at the next visible one, and W8 no longer counts hidden cells. The waterfall test now compares the hidden columns with the ones the chart reads, because the file can hold them as one `<col>` range. A hidden column of default width comes back 1 px wider.
+  Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (366), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 999 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 
 ## Landed
 
@@ -75,3 +78,4 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 - ee0f691 Excel row heights (R10), which completes R11.
 - e715ada Excel sheet notes clear of charts.
 - 7ed9966 Workbook parts outside the sheet grid are spec errors.
+- cc4d29e Excel charts keep their size over hidden columns.
