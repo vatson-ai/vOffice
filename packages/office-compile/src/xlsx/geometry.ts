@@ -262,26 +262,28 @@ export interface PlacedNote {
 /**
  * Where the sheet's notes go: one free row under everything the sheet holds.
  * A note that would run under a chart wraps over the columns left of it; when
- * those are too narrow, all notes go below that chart. `at` is the first note
- * row: a chart anchored at or below it moves down to make room.
+ * those are too narrow, all notes go below that chart. A note longer than
+ * `maxPx` wraps too, so it does not make the whole print smaller. `at` is the
+ * first note row: a chart anchored at or below it moves down to make room.
  */
-export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly RangeAddress[], notePt: number, fontPt: number): { at: number; notes: PlacedNote[] } {
+export function placeNotes(sheet: SheetSpec, sizes: SheetSizes, charts: readonly RangeAddress[], notePt: number, fontPt: number, maxPx: number): { at: number; notes: PlacedNote[] } {
   const texts = sheet.notes ?? [];
   if (!texts.length) return { at: Number.POSITIVE_INFINITY, notes: [] };
+  let pageCol = 0;
+  for (let px = colPx(sizes, 0); pageCol < 16_383 && (px += colPx(sizes, pageCol + 1)) <= maxPx; ) pageCol++;
   let at = lastUsedRow(sheet) + 2;
   for (;;) {
     let below = at;
     const notes = texts.map((text, k): PlacedNote => {
       const row = at + k;
       const beside = charts.filter((c) => c.start.row < at && c.end.row >= row);
-      const endCol = Math.min(...beside.map((c) => c.start.col)) - 1;
+      const endCol = Math.min(pageCol, ...beside.map((c) => c.start.col - 1));
       const oneLine = { text, row, lines: 1, endCol: 0 };
-      if (!beside.length) return oneLine;
       const free = span(0, endCol + 1, (c) => (sizes.hidden.has(c) ? 0 : (sizes.widths.get(c) ?? 8.43)));
       const need = labelWidth(text, notePt, false, fontPt);
       if (need <= free) return oneLine;
       const lines = Math.max(2, wrapLines(text, Math.max(1, Math.floor((free - 1) / ((need - 1) / text.length)))));
-      if (free <= 1 || lines > MAX_NOTE_LINES) below = Math.max(below, ...beside.map((c) => c.end.row + 2));
+      if (beside.length && (free <= 1 || lines > MAX_NOTE_LINES)) below = Math.max(below, ...beside.map((c) => c.end.row + 2));
       return { text, row, lines, endCol };
     });
     if (below === at) return { at, notes: notes.filter((n) => n.row < 1_048_576) };

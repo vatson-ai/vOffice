@@ -26,7 +26,7 @@ import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
 import { literalChartText, postProcessWorkbook } from "./post-pass";
-import { columnPx, DEFAULT_COL_PX, planPrintLayout } from "./print";
+import { columnPx, DEFAULT_COL_PX, planPrintLayout, printedWidthPx } from "./print";
 import { FormatCache, resolveStyle, rgb } from "./styles";
 import { expandWaterfalls, WATERFALL_BASE } from "./waterfall";
 import { withWaitingNotes } from "./chart-data";
@@ -107,7 +107,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!);
   const { widths, headerLines } = sizes;
   const placed = placeCharts(sheet, sizes);
-  const notes = placeNotes(sheet, sizes, placed.map((p) => p.box), NOTE_STYLE.fontSize!, ctx.spec.font!.size!);
+  const notes = placeNotes(sheet, sizes, placed.map((p) => p.box), NOTE_STYLE.fontSize!, ctx.spec.font!.size!, printedWidthPx(sheet, widths, ctx.spec.locale));
   for (const n of notes.notes) {
     if (n.lines > 1) sizes.heights.set(n.row, Math.max(sizes.heights.get(n.row) ?? 0, headerRowHeight(n.lines, NOTE_STYLE.fontSize!)));
   }

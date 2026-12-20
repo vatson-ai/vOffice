@@ -122,13 +122,24 @@ export interface PrintLayout {
   usedPx: number;
 }
 
-export function planPrintLayout(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string, rows?: RowSizes): PrintLayout {
+function planPrintWidth(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string) {
   const paper = sheet.print?.paper ? (sheet.print.paper === "A4" ? PAPER_A4 : PAPER_LETTER) : paperFor(locale);
   const page = PRINTABLE_PX[paper as keyof typeof PRINTABLE_PX];
   const usedPx = usedWidthPx(sheet, widths);
   const landscape = sheet.print?.landscape ?? sheet.landscape ?? usedPx > page.portrait;
   const pageWidth = landscape ? page.landscape : page.portrait;
   const fitWidth = sheet.print?.fitWidth ?? (usedPx === 0 || pageWidth / usedPx >= MIN_FIT_SCALE);
+  return { paper, landscape, fitWidth, usedPx, pageWidth };
+}
+
+/** Widest a line of text may run, in pixels, before it makes the print smaller or adds a page beside it. */
+export function printedWidthPx(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string): number {
+  const { fitWidth, usedPx, pageWidth } = planPrintWidth(sheet, widths, locale);
+  return fitWidth ? Math.max(usedPx, pageWidth) : pageWidth;
+}
+
+export function planPrintLayout(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string, rows?: RowSizes): PrintLayout {
+  const { paper, landscape, fitWidth, usedPx, pageWidth } = planPrintWidth(sheet, widths, locale);
   const inches = paper === PAPER_A4 ? { w: 8.27, h: 11.69 } : { w: 8.5, h: 11 };
   const pageHeight = Math.floor(((landscape ? inches.w : inches.h) - MARGIN_HEIGHT_IN) * 96);
   const usedH = usedHeightPx(sheet, rows);

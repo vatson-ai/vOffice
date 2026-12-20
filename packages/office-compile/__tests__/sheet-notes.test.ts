@@ -1,4 +1,4 @@
-import { parseWorkbookSpec, type WorkbookSpec, type WorkbookSpecInput } from "@vatsonai/office-spec";
+import { parseRangeRef, parseWorkbookSpec, type WorkbookSpec, type WorkbookSpecInput } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { compileWorkbook } from "../src/index";
@@ -92,5 +92,44 @@ describe("sheet notes and charts", () => {
   it("keeps a larger height the spec gives the note's row", async () => {
     const { find } = await saved(parse({ notes: [long], charts: [chart("E1")], rows: [{ row: 9, height: 60 }] }));
     expect(find(long)!.height).toBe(60);
+  });
+
+  describe("notes wider than the printed page", () => {
+    const wide = { name: "Wide", at: "A1", columns: Array.from({ length: 16 }, (_, i) => ({ header: `Col ${i + 1}`, width: 12 })), rows: [Array(16).fill(5)] };
+    const longer = `${long} Returns are booked in the month of the return and not in the month of the sale. Figures for June are preliminary and can change when the last invoices arrive.`;
+    const lastCol = (merges: (string | undefined)[]) => parseRangeRef(merges[0]!)!.end.col + 1;
+
+    it("wraps the note over the page width instead of shrinking the print", async () => {
+      const { find, merges } = await saved(parse({ notes: [longer, "Short note."] }));
+      expect(find(longer)).toMatchObject({ row: 9, wrap: true });
+      expect(find(longer)!.height).toBeGreaterThanOrEqual(3 * 9 * 1.2);
+      expect(find("Short note.")).toMatchObject({ row: 10, wrap: false });
+      // Portrait Letter is 681 px wide between the margins: the table (260 px) and six default columns.
+      expect(merges).toHaveLength(1);
+      expect(lastCol(merges)).toBe(9);
+    });
+
+    it("uses the landscape page when a chart makes the sheet that wide", async () => {
+      const { find, merges } = await saved(parse({ notes: [longer], charts: [chart("E1", { heightRows: 5, widthCols: 8 })] }));
+      expect(find(longer)).toMatchObject({ row: 9, wrap: true });
+      // Landscape is 921 px: the table and ten default columns.
+      expect(lastCol(merges)).toBe(13);
+    });
+
+    it("uses the sheet's width when its tables are wider than the page", async () => {
+      const { find, merges } = await saved(parse({ tables: [wide], notes: [longer] }));
+      expect(find(longer)).toMatchObject({ row: 4, wrap: true });
+      expect(merges).toEqual(["A4:P4"]);
+    });
+
+    it("stays on one page when a sheet is too wide to fit and spans pages", async () => {
+      const { merges } = await saved(parse({ tables: [wide], notes: [longer], print: { fitWidth: false } }));
+      expect(lastCol(merges)).toBe(10);
+    });
+
+    it("stops at a chart that is closer than the page edge", async () => {
+      const { merges } = await saved(parse({ notes: [longer], charts: [chart("H1")] }));
+      expect(merges).toEqual(["A9:G9"]);
+    });
   });
 });
