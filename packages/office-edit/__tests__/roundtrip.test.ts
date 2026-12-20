@@ -28,7 +28,7 @@ const examples = readdirSync(dir, { recursive: true, encoding: "utf8" })
   .map((f): [string, Uint8Array] => [basename(f), new Uint8Array(readFileSync(join(dir, f)))]);
 const built = await buildDeck(EXAMPLE_DECK_SPEC, { render: "never" });
 if (!built.ok) throw new Error(built.feedback);
-const files: [string, Uint8Array][] = [...examples, ["hand.docx", handDocument()], ["reviewed.docx", reviewedDocument()], ["fields.docx", fieldDocument()], ["hand.xlsx", handWorkbook()], ["hand.pptx", handDeck(built.bytes)]];
+const files: [string, Uint8Array][] = [...examples, ["hand.docx", handDocument()], ["reviewed.docx", reviewedDocument()], ["fields.docx", fieldDocument()], ["short-fields.docx", fieldDocument(true)], ["hand.xlsx", handWorkbook()], ["hand.pptx", handDeck(built.bytes)]];
 const ofKind = (kind: string) => files.filter(([name]) => name.endsWith(kind));
 
 /** Texts of a part that sit whole in one run and occur in it once. */

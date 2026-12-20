@@ -31,6 +31,8 @@ interface Item {
   isText: boolean;
   /** Part of a field's code: no text of its own. */
   code?: boolean;
+  /** The start or end tag of a field in the short form (`w:fldSimple`). */
+  tag?: "begin" | "end";
 }
 
 interface Run {
@@ -39,6 +41,8 @@ interface Run {
   items: Item[];
   /** Paragraph-level break (DrawingML `a:br`) or field: one item, not a run. */
   standalone?: boolean;
+  /** Stands for a tag of a `w:fldSimple`, which a run of its own replaces only when the field goes. */
+  tag?: boolean;
 }
 
 /** A Word field that begins and ends in the paragraph. */
@@ -83,6 +87,26 @@ function runItems(xml: string, run: XmlNode, d: Dialect): { rPr?: XmlNode; items
   return { rPr, items };
 }
 
+/** The start and end tag of a `w:fldSimple` as runs around its result. */
+function simpleFieldTags(field: XmlNode): [Run, Run] {
+  const data = field.children.find((c) => c.local === "fldData");
+  const tagRun = (tag: "begin" | "end", start: number, end: number): Run => {
+    const node: XmlNode = { ...field, start, openEnd: end, closeStart: end, end, children: [], parent: field };
+    return { node, items: [{ node, text: "", isText: false, tag }], tag: true };
+  };
+  return [tagRun("begin", field.start, data?.end ?? field.openEnd), tagRun("end", field.closeStart, field.end)];
+}
+
+/** A tag of a `w:fldSimple` as the same codes in runs, the only form in which a tracked change can delete them. */
+function longFieldCode(xml: string, item: Item): string {
+  if (item.tag === "end") return '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const field = item.node.parent!;
+  const data = field.children.find((c) => c.local === "fldData");
+  const flags = ["w:fldLock", "w:dirty"].map((name) => [name, attr(xml, field, name)]).filter(([, v]) => v !== undefined).map(([name, v]) => ` ${name}="${v}"`).join("");
+  const begin = `<w:fldChar w:fldCharType="begin"${flags}${data ? `>${xml.slice(data.start, data.end)}</w:fldChar>` : "/>"}`;
+  return `<w:r>${begin}</w:r><w:r><w:delInstrText xml:space="preserve">${escapeText(attr(xml, field, "w:instr") ?? "")}</w:delInstrText></w:r>${field.selfClosing ? "" : '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'}`;
+}
+
 /** Takes the codes of Word fields out of the text of `runs`; returns the fields that end where they began. */
 function readFields(xml: string, runs: readonly Run[]): Field[] {
   const fields: Field[] = [];
@@ -90,8 +114,11 @@ function readFields(xml: string, runs: readonly Run[]): Field[] {
   let pos = 0;
   runs.forEach((r, run) =>
     r.items.forEach((it, item) => {
-      const type = it.node.local === "fldChar" ? attr(xml, it.node, "w:fldCharType") : undefined;
-      if (type === "begin") open.push({ field: { type: "", start: pos, end: pos, first: { run, item }, last: { run, item }, codes: [] }, code: "", inCode: true });
+      const type = it.tag ?? (it.node.local === "fldChar" ? attr(xml, it.node, "w:fldCharType") : undefined);
+      if (type === "begin") {
+        const code = it.tag ? (attr(xml, it.node.parent!, "w:instr") ?? "") : "";
+        open.push({ field: { type: "", start: pos, end: pos, first: { run, item }, last: { run, item }, codes: [] }, code, inCode: !it.tag });
+      }
       const top = open[open.length - 1];
       if (type !== undefined || it.node.local === "instrText" || open.some((f) => f.inCode)) {
         if (top && it.node.local === "instrText") top.code += decodeXml(inner(xml, it.node));
@@ -124,7 +151,12 @@ export function paragraphText(xml: string, p: XmlNode, d: Dialect): ParagraphTex
         runs.push({ node: c, rPr, items });
       } else if (d.kind === "a" && c.local === "br") runs.push({ node: c, items: [{ node: c, text: "\n", isText: false }], standalone: true });
       else if (d.kind === "a" && c.local === "fld") runs.push({ node: c, items: [{ node: c, text: OBJECT, isText: false }], standalone: true });
-      else if (d.containers.has(c.local)) walk(c);
+      else if (c.local === "fldSimple" && d.containers.has(c.local)) {
+        const [begin, end] = simpleFieldTags(c);
+        runs.push(begin);
+        walk(c);
+        runs.push(end);
+      } else if (d.containers.has(c.local)) walk(c);
     }
   };
   walk(p);
@@ -450,8 +482,8 @@ function renderRun(xml: string, para: ParagraphText, ri: number, base: number, d
       c++;
     }
   });
-  const open = startTag(xml, run.node);
-  const name = run.node.name;
+  const open = run.tag ? "<w:r>" : startTag(xml, run.node);
+  const name = run.tag ? "w:r" : run.node.name;
   const p = d.kind;
   const rPrXml = run.rPr ? xml.slice(run.rPr.start, run.rPr.end) : "";
   const rPrFor = (first: number) => {
@@ -484,6 +516,17 @@ function renderRun(xml: string, para: ParagraphText, ri: number, base: number, d
   const merge = (body: string) => body.replace(/<\/w:t><w:t xml:space="preserve">/g, "").replace(/<\/w:delText><w:delText xml:space="preserve">/g, "").replace(/<\/a:t><a:t>/g, "");
   const wrap = (rPr: string, body: string) => (body ? `${open}${rPr}${merge(body)}</${name}>` : "");
 
+  if (run.tag) {
+    return pieces
+      .map((pc) => {
+        if (pc.kind === "keep") return xml.slice(run.node.start, run.node.end);
+        if (pc.kind === "del") return track ? `<w:del ${attrsW(track)}>${longFieldCode(xml, run.items[0]!)}</w:del>` : "";
+        if (pc.kind !== "ins") return "";
+        const body = wrap(rPrFor(pc.first), newText(pc.text));
+        return track ? `<w:ins ${attrsW(track)}>${body}</w:ins>` : body;
+      })
+      .join("");
+  }
   if (!track) {
     // One run: kept items and new text in order, the run's own formatting.
     let body = "";

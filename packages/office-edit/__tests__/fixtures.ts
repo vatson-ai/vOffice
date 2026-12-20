@@ -148,10 +148,12 @@ export function reviewedDocument(): Uint8Array {
 }
 
 /** A document with fields as Word saves them: each code and result in runs of its own. */
-export function fieldDocument(): Uint8Array {
+export function fieldDocument(simple = false): Uint8Array {
   const r = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
   const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
-  const field = (code: string, result: string) => `${char("begin")}<w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${result ? char("separate") + r(result) : ""}${char("end")}`;
+  const complexField = (code: string, result: string) => `${char("begin")}<w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${result ? char("separate") + r(result) : ""}${char("end")}`;
+  const simpleField = (code: string, result: string) => `<w:fldSimple w:instr=" ${code.replace(/"/g, "&quot;")} "${result ? `>${r(result)}</w:fldSimple>` : "/>"}`;
+  const field = simple ? simpleField : complexField;
   const body = [
     `${r("Payment under section ")}${field("REF _Ref1 \\h", "2")}${r(" is due within 30 days.")}`,
     `${field('HYPERLINK "https://example.com/prices"', "Our price list")}${r(" has the rates.")}`,

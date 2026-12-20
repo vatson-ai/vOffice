@@ -266,11 +266,21 @@ describe("editDocument on a reviewed document with merged cells", () => {
   });
 });
 
-describe("editDocument on a document with fields", () => {
-  const src = fieldDocument();
+describe.each([
+  ["fields", false],
+  ["fields in the short form", true],
+])("editDocument on a document with %s", (_, simple) => {
+  const src = fieldDocument(simple);
   const track = { author: "Legal team", date: "2026-12-01T09:00:00Z" };
   const edit = async (op: DocumentEditPlanInput["ops"][number], tracked = false) => ok(await editDocument(src, { ops: [op], ...(tracked ? { track } : {}) }));
-  const paras = (xml: string) => xml.match(/<w:p>.*?<\/w:p>/gs) ?? [];
+  /** The short form written out, so both forms read the same. */
+  const longForm = (xml: string) => {
+    const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    return xml
+      .replace(/<w:fldSimple w:instr="([^"]*)"(\/?)>/g, (_m, code: string, empty: string) => `${char("begin")}<w:r><w:instrText>${code.replaceAll("&quot;", '"')}</w:instrText></w:r>${char(empty ? "end" : "separate")}`)
+      .replaceAll("</w:fldSimple>", char("end"));
+  };
+  const paras = (xml: string) => longForm(xml).match(/<w:p>.*?<\/w:p>/gs) ?? [];
   const accept = (xml: string) => xml.replace(/<w:del .*?<\/w:del>/gs, "");
   const reject = (xml: string) => xml.replace(/<w:ins .*?<\/w:ins>/gs, "").replace(/delText/g, "t").replace(/delInstrText/g, "instrText");
   /** A paragraph as text, with each field as {code|result}. */
@@ -352,6 +362,28 @@ describe("editDocument on a document with fields", () => {
   it("a comment on a field goes around the whole field", async () => {
     const xml = doc((await edit({ op: "add_comment", on: "section 2", text: "Check this.", author: "Ana Ruiz" })).bytes);
     expect(paras(xml)[0]).toMatch(/fldCharType="end"\/><\/w:r><w:commentRangeEnd /);
+  });
+});
+
+describe("editDocument on a field in the short form", () => {
+  const track = { author: "Legal team", date: "2026-12-01T09:00:00Z" };
+  const withField = (attrs: string) => {
+    const pkg = new OfficePackage(fieldDocument(true));
+    pkg.write("word/document.xml", pkg.need("word/document.xml").replace('<w:fldSimple w:instr=" REF _Ref1 \\h ">', `<w:fldSimple w:instr=" REF _Ref1 \\h "${attrs}>`));
+    return pkg.save().bytes;
+  };
+
+  it("is left byte for byte when the edit does not change its result", async () => {
+    const src = withField(' w:fldLock="1"');
+    const r = ok(await editDocument(src, { track, ops: [{ op: "replace_text", find: "section 2 is due", replace: "clause 2 falls due" }] }));
+    expect(doc(r.bytes)).toContain('<w:fldSimple w:instr=" REF _Ref1 \\h " w:fldLock="1"><w:r><w:t xml:space="preserve">2</w:t></w:r></w:fldSimple>');
+  });
+
+  it("keeps its lock in a tracked deletion", async () => {
+    const src = withField(' w:fldLock="1" w:dirty="0"');
+    const r = ok(await editDocument(src, { track, ops: [{ op: "delete_paragraph", anchor: { index: 1 } }] }));
+    expect(doc(r.bytes)).toContain('<w:r><w:fldChar w:fldCharType="begin" w:fldLock="1" w:dirty="0"/></w:r><w:r><w:delInstrText xml:space="preserve"> REF _Ref1 \\h </w:delInstrText></w:r>');
+    expect((await validatePackage(r.bytes, "docx")).issues).toEqual([]);
   });
 });
 
