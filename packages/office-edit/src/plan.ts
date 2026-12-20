@@ -194,9 +194,9 @@ const ReplaceParagraph = z
 const AddTableRow = z
   .object({
     op: z.literal("add_table_row"),
-    after: z.string().min(1).max(500).describe("Text of the first cell of the row the new row goes under"),
+    after: z.string().min(1).max(500).describe("Text of the first cell of the row the new row goes under; a merged first cell counts with all its rows"),
     table: z.string().min(1).max(500).optional().describe("Text in the table, when several tables have such a row"),
-    values: z.array(z.union([z.string().max(2000), z.number(), z.null()])).min(1).max(30).describe("Cell texts from the left; the row takes the look of the row above"),
+    values: z.array(z.union([z.string().max(2000), z.number(), z.null()])).min(1).max(30).describe("Cell texts from the left; the row takes the look of the row above. null in a merged column adds the row to the merged cell"),
   })
   .strict();
 

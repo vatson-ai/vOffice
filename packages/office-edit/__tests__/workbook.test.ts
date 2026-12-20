@@ -130,6 +130,22 @@ describe("editWorkbook on a hand-written workbook", () => {
     expect(part(r.bytes, "xl/worksheets/sheet1.xml")).toContain("<f>SUM(B3:B8)</f>");
   });
 
+  it("keeps a page break above the row it stands over", async () => {
+    const pkg = new OfficePackage(src);
+    const name = "xl/worksheets/sheet1.xml";
+    pkg.write(name, pkg.need(name).replace("<drawing ", '<rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing '));
+    const withBreak = pkg.save().bytes;
+    const breakAfter = async (op: object) => {
+      const r = ok(await editWorkbook(withBreak, { ops: [{ sheet: "Data", ...op }], recalc: "never" } as Parameters<typeof editWorkbook>[1], { tools: null }));
+      return /<brk id="(\d+)"/.exec(part(r.bytes, name))?.[1];
+    };
+    // Row 11 starts the page: it can hold a chart, with an empty row 10 above it.
+    expect(await breakAfter({ op: "delete_rows", row: 10 })).toBe("9");
+    expect(await breakAfter({ op: "delete_rows", row: 11 })).toBeUndefined();
+    expect(await breakAfter({ op: "insert_rows", before: 11, count: 2 })).toBe("12");
+    expect(await breakAfter({ op: "insert_rows", before: 5, count: 1 })).toBe("11");
+  });
+
   it("a running sum keeps to its own rows when the block grows", async () => {
     const pkg = new OfficePackage(src);
     const xml = pkg.need("xl/worksheets/sheet1.xml");
@@ -364,5 +380,112 @@ describe("update_chart on a workbook chart", () => {
     const r = await editWorkbook(built.bytes, { ops: [{ op: "update_chart", sheet: "Monthly", chart: "Revenue", series: [{ values: "B2:B4" }] }], recalc: "never" }, { tools: null });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.candidates.join(" ")).toContain("Website visits per month");
+  });
+});
+
+describe("update_chart on side-by-side bars", () => {
+  it("changes the series in the order of the spec and keeps their colours", async () => {
+    const values = [["Region", "Revenue", "Plan", "Forecast"], ["North", 12, 11, 14], ["South", 18, 19, 21]];
+    const cells = values.flatMap((row, r) => row.map((value, c) => ({ ref: `${"ABCD"[c]}${r + 1}`, value })));
+    const series = [{ name: "Revenue", values: "B2:B3", color: "112233" }, { name: "Plan", values: "C2:C3", color: "445566" }];
+    const built = await buildWorkbook({ sheets: [{ name: "Data", cells, charts: [{ type: "bar", title: "Result", anchor: "F2", categories: "A2:A3", series }] }] });
+    if (!built.ok) throw new Error(built.feedback);
+    const r = ok(await editWorkbook(built.bytes, { ops: [{ op: "update_chart", sheet: "Data", chart: "Result", series: [{ values: "Revenue" }, { values: "Forecast" }] }], recalc: "never" }, { tools: null }));
+    const saved = part(r.bytes, "xl/charts/chart1.xml").split("<c:ser>").slice(1);
+    expect(saved.map((s) => [/<c:v>([^<]*)/.exec(s)?.[1], /srgbClr val="(\w+)"/.exec(s)?.[1]])).toEqual([["Revenue", "112233"], ["Forecast", "445566"]]);
+  });
+});
+
+describe("charts over results that an edit on another sheet changes", () => {
+  const X = "xl/charts/chart1.xml";
+  const numbers = (bytes: Uint8Array, name: string) => [...part(bytes, name).matchAll(/<c:numCache>.*?<\/c:numCache>/gs)].map((m) => [...m[0].matchAll(/<c:v>([^<]*)/g)].map((v) => v[1]));
+  const chart = (title: string, sheet: string) => ({ type: "bar", title, anchor: "E2", categories: `${sheet}!A2:A3`, series: [{ name: "Value", values: `${sheet}!B2:B3` }] });
+  const source = async () => {
+    const built = await buildWorkbook(
+      {
+        locale: "en-US",
+        sheets: [
+          { name: "Input", cells: [{ ref: "A1", value: "Growth" }, { ref: "B1", value: 2 }] },
+          { name: "Calc", cells: [{ ref: "A2", value: "North" }, { ref: "A3", value: "South" }, { ref: "B2", formula: "=10*Input!B1" }, { ref: "B3", formula: "=20*Input!B1" }] },
+          { name: "Fixed", cells: [{ ref: "A2", value: "East" }, { ref: "A3", value: "West" }, { ref: "B2", value: 7 }, { ref: "B3", value: 8 }] },
+          { name: "Board", cells: [{ ref: "A1", value: "Charts" }], charts: [chart("Result", "Calc"), { ...chart("Fixed", "Fixed"), anchor: "E24" }] },
+        ],
+      },
+    );
+    if (!built.ok) throw new Error(built.feedback);
+    // The first edit saves the results and the chart caches.
+    return ok(await editWorkbook(built.bytes, { ops: [{ op: "set_range", sheet: "Calc", ref: "A2", values: [["Northern"]] }] })).bytes;
+  };
+
+  withLibreOffice("refreshes the chart and leaves a chart over other cells alone", async () => {
+    const src = await source();
+    expect(numbers(src, X)).toEqual([["20", "40"]]);
+    const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "B1", value: 5 }] }));
+    expect(part(r.bytes, "xl/worksheets/sheet2.xml")).toContain("<v>100</v>");
+    expect(numbers(r.bytes, X)).toEqual([["50", "100"]]);
+    expect(r.changes).toContain("1 chart cache refreshed");
+    expect(comparePackages(src, r.bytes).changed.filter((n) => n.includes("charts/"))).toEqual([X]);
+  });
+
+  withLibreOffice("keeps the saved numbers of a chart that reads a name or whole columns", async () => {
+    const pkg = new OfficePackage(await source());
+    const plain = pkg.need(X);
+    for (const range of ["Values", "$B:$B"]) {
+      pkg.write(X, plain.replace(/(<c:val>.*?<c:f>)[^<]*/s, (_m, head: string) => `${head}Calc!${range}`));
+      const r = ok(await editWorkbook(pkg.save().bytes, { ops: [{ op: "set_cell", sheet: "Calc", ref: "D1", value: 5 }] }));
+      expect(part(r.bytes, X)).toContain(`<c:f>Calc!${range}</c:f>`);
+      expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+    }
+  });
+
+  describe("through names and lists of ranges", () => {
+    // The first chart reads `values`; `names` are the defined names of the workbook.
+    const reading = async (values: string, names = "") => {
+      const pkg = new OfficePackage(await source());
+      pkg.write(X, pkg.need(X).replace(/(<c:val>.*?<c:f>)[^<]*/s, (_m, head: string) => head + values));
+      if (names) pkg.write("xl/workbook.xml", pkg.need("xl/workbook.xml").replace("</sheets>", `</sheets><definedNames>${names}</definedNames>`));
+      return pkg.save().bytes;
+    };
+    const grow = async (src: Uint8Array) => ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "B1", value: 5 }] }));
+
+    withLibreOffice.each([
+      ["a name", "[0]!Vals", '<definedName name="Vals">Calc!$B$2:$B$3</definedName>'],
+      ["a name that stands for another name", "[0]!Vals", '<definedName name="Base">Calc!$B$2:$B$3</definedName><definedName name="Vals">Base</definedName>'],
+      ["a name that a sheet has for itself", "Calc!Vals", '<definedName name="Vals">Fixed!$B$2:$B$3</definedName><definedName name="Vals" localSheetId="1">Calc!$B$2:$B$3</definedName>'],
+      ["a list of cells", "(Calc!$B$2,Calc!$B$3)", ""],
+      ["a name for a list", "[0]!Vals", '<definedName name="Vals">Calc!$B$2,Calc!$B$3</definedName>'],
+    ])("refreshes a chart that reads %s", async (_what, values, names) => {
+      const r = await grow(await reading(values, names));
+      expect(numbers(r.bytes, X)).toEqual([["50", "100"]]);
+      expect(part(r.bytes, X)).toContain(`<c:f>${values}</c:f>`);
+      expect(r.warnings).toEqual([]);
+    });
+
+    withLibreOffice.each([
+      ["a name with a formula", "[0]!Vals", '<definedName name="Vals">OFFSET(Calc!$B$2,0,0,2,1)</definedName>'],
+      ["whole columns", "Calc!$B:$B", ""],
+    ])("says that a chart over %s can be old", async (_what, values, names) => {
+      const src = await reading(values, names);
+      const r = await grow(src);
+      expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+      expect(r.warnings).toHaveLength(1);
+      expect(r.warnings[0]).toContain(`'Board' chart 1 "Result" (${values})`);
+      // An edit of a sheet that the chart does not read has nothing to warn about.
+      expect(ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Fixed", ref: "B2", value: 9 }] })).warnings).toEqual([]);
+    });
+
+    withLibreOffice("leaves a chart alone when its name is missing, broken, constant or in another workbook", async () => {
+      for (const [values, names] of [["[0]!Gone", ""], ["[0]!Vals", '<definedName name="Vals">Calc!#REF!</definedName>'], ["[0]!Vals", '<definedName name="Vals">{20,40}</definedName>'], ["[1]Calc!$B$2:$B$3", ""], ["[0]!Vals", '<definedName name="Vals">Vals</definedName>']] as const) {
+        const r = await grow(await reading(values, names));
+        expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+        expect(r.warnings.filter((w) => w.includes("chart"))).toEqual([]);
+      }
+    });
+  });
+
+  withLibreOffice("leaves every chart alone when no result changes", async () => {
+    const src = await source();
+    const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "C1", value: 5 }] }));
+    expect(comparePackages(src, r.bytes).changed.filter((n) => n.includes("charts/"))).toEqual([]);
   });
 });

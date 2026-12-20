@@ -1,4 +1,4 @@
-import { numberFormatPreset } from "@vatsonai/office-spec";
+import { columnToIndex, numberFormatPreset } from "@vatsonai/office-spec";
 import { previewFile, validatePackage } from "@vatsonai/office-render";
 import JSZip from "jszip";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -67,9 +67,14 @@ describe("workbook depth", () => {
     expect(chart).toContain('<c:grouping val="stacked"/>');
     expect(chart).toContain("<c:legendEntry><c:idx val=\"0\"/><c:delete val=\"1\"/></c:legendEntry>");
     expect(chart).toContain('<c:plotVisOnly val="0"/>');
-    const cols = (await part(zip, "xl/worksheets/sheet3.xml")).match(/<col [^>]*hidden="1"[^>]*\/>/g) ?? [];
-    expect(cols).toHaveLength(4);
-    expect(cols.every((c) => /min="(\d+)" max="\1"/.test(c))).toBe(true);
+    const sheet = await part(zip, "xl/worksheets/sheet3.xml");
+    const hidden = [...sheet.matchAll(/<col min="(\d+)" max="(\d+)"[^>]*hidden="1"[^>]*\/>/g)].flatMap((m) =>
+      Array.from({ length: Number(m[2]) - Number(m[1]) + 1 }, (_, i) => Number(m[1]) + i),
+    );
+    // Exactly the columns that hold the four series the chart reads.
+    const read = [...chart.matchAll(/<c:val>[\s\S]*?<c:f>[^<]*!\$([A-Z]+)\$/g)].map((m) => columnToIndex(m[1]!) + 1);
+    expect(read).toHaveLength(4);
+    expect(hidden).toEqual(read);
   });
 
   it("writes a sheet autofilter", async () => {

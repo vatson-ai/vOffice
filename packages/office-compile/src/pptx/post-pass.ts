@@ -1,7 +1,11 @@
 import { luminance, PALETTE, splitPlaceholders } from "@vatsonai/office-spec";
 import { rasteriseSvg } from "@vatsonai/office-render";
 import JSZip from "jszip";
+import { topDownBarChart } from "../xlsx/post-pass";
 import { chartPalette, mix } from "./layout";
+import { sliceLabels } from "./round-chart";
+import { stackLabels } from "./stack-labels";
+import { between, replaceFirst } from "./xml-spans";
 
 // Zip post-pass over pptxgenjs output: drop content-type overrides that point
 // at parts the engine never wrote (it declares one slideMaster override per
@@ -56,9 +60,10 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
     if (next !== xml) zip.file(part, next);
   }
 
+  const frames = await chartFrames(zip, [...parts]);
   for (const part of [...parts].filter((p) => /^ppt\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(part)!.async("string");
-    const next = waterfallBase(fixChart(xml, lang, bodyFont));
+    const next = stackLabels(sliceLabels(waterfallBase(topDownBarChart(fixChart(xml, lang, bodyFont))), frames.get(part)), frames.get(part));
     if (next !== xml) zip.file(part, next);
   }
 
@@ -69,6 +74,21 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
   }
 
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+}
+
+/** Size in inches of the frame each chart part is shown in. */
+async function chartFrames(zip: JSZip, parts: readonly string[]): Promise<Map<string, { w: number; h: number }>> {
+  const out = new Map<string, { w: number; h: number }>();
+  for (const slide of parts.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))) {
+    const rels = (await zip.file(slide.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels"))?.async("string")) ?? "";
+    for (const frame of between(await zip.file(slide)!.async("string"), "<p:graphicFrame>", "</p:graphicFrame>")) {
+      const size = /<a:ext cx="(\d+)" cy="(\d+)"/.exec(frame);
+      const id = /<c:chart\b[^>]*\br:id="([^"]+)"/.exec(frame)?.[1];
+      const chart = id && new RegExp(`\\bId="${id}"[^>]*\\bTarget="[^"]*?(charts/chart\\d+\\.xml)"`).exec(rels)?.[1];
+      if (size && chart) out.set(`ppt/${chart}`, { w: Number(size[1]) / 914_400, h: Number(size[2]) / 914_400 });
+    }
+  }
+  return out;
 }
 
 /**
@@ -194,6 +214,12 @@ export function clearAuthor(xml: string): string {
 }
 
 /**
+ * The compiler asks for level category labels with a full turn: pptxgenjs drops
+ * a rotation of 0, and without one the program is free to tilt the labels.
+ */
+export const LEVEL_LABELS_DEG = 360;
+
+/**
  * Chart parts: pptxgenjs writes no `<c:lang>` and turns `roundedCorners` on (a
  * rounded frame around the chart in PowerPoint). Schema order is date1904, lang,
  * roundedCorners. Every typeface the compiler asks for is the body font, but the
@@ -203,6 +229,7 @@ export function clearAuthor(xml: string): string {
  */
 export function fixChart(xml: string, lang: string, bodyFont: string): string {
   let out = chartSchema(stampLang(xml, lang))
+    .replaceAll(`<a:bodyPr rot="${LEVEL_LABELS_DEG * 60_000}"/>`, '<a:bodyPr rot="0" vert="horz"/>')
     .replace(/<c:roundedCorners val="1"\/>/, '<c:roundedCorners val="0"/>')
     .replace(/(<a:(?:latin|ea|cs)\b[^>]*\btypeface=)"Arial"/g, `$1"${escapeAttr(bodyFont)}"`);
   if (/<c:lang\b[^>]*\/>/.test(out)) {
@@ -354,25 +381,4 @@ export function stampLang(xml: string, lang: string): string {
 
 function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-}
-
-/** Every `open…close` span in order, found by plain search so the time stays linear. */
-function between(xml: string, open: string, close: string): string[] {
-  const out: string[] = [];
-  let from = 0;
-  for (;;) {
-    const a = xml.indexOf(open, from);
-    if (a < 0) return out;
-    const z = xml.indexOf(close, a + open.length);
-    if (z < 0) return out;
-    out.push(xml.slice(a, z + close.length));
-    from = z + close.length;
-  }
-}
-
-/** Replaces the first `open…close` span with `text`. */
-function replaceFirst(xml: string, open: string, close: string, text: string): string {
-  const a = xml.indexOf(open);
-  const z = a < 0 ? -1 : xml.indexOf(close, a + open.length);
-  return z < 0 ? xml : xml.slice(0, a) + text + xml.slice(z + close.length);
 }

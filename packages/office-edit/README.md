@@ -55,7 +55,14 @@ else console.log(result.error, result.candidates); // 'No row labelled "Marketin
 - `set_column_width`: width in characters for a column or a range.
 - After the ops, formulas are recalculated with LibreOffice when it is
   installed and only the cached values are copied back; otherwise the file asks
-  Excel to recalculate on open. Chart caches over edited sheets are refreshed.
+  Excel to recalculate on open. A formula that LibreOffice cannot compute (an
+  add-in, LAMBDA, a cube function) keeps the result it had, with a warning,
+  also when `IFERROR` hides the failure. Formulas that read such a cell are
+  computed from the kept result.
+  Chart caches over edited sheets are refreshed. A chart that reads whole
+  columns or a name with a formula keeps its saved numbers, with a warning.
+  A plan that only sets styles or column widths changes no value, so the saved
+  results stay as they are.
 
 **Documents** (`editDocument`)
 
@@ -70,7 +77,8 @@ else console.log(result.error, result.candidates); // 'No row labelled "Marketin
 - `delete_section`, `delete_paragraph`, `replace_paragraph` (with plain text,
   only the words that differ change).
 - `add_table_row`: a row under the row whose first cell has the given text, in
-  that row's look.
+  that row's look. After a label merged over several rows it goes under all of
+  them; `null` as the first value adds the row to the merged label.
 - `add_comment`: a comment on a piece of text.
 - `track: { author }` records every op as tracked changes, word by word.
 

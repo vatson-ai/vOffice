@@ -1,7 +1,6 @@
 import {
   type CellStyle,
   type CellValue,
-  columnToIndex,
   FONT_FAMILY,
   hasPlaceholder,
   layoutWorkbookSpec,
@@ -21,27 +20,22 @@ import {
   TYPE_SCALE,
 } from "@vatsonai/office-spec";
 import * as X from "wasm-xlsxwriter";
-import { textWidth } from "../pptx/layout";
-import { fitLabels } from "./label-fit";
-import { estimateColumnWidths, tableDataWidth } from "./widths";
+import { chartPalette, textWidth } from "../pptx/layout";
+import { chartPageBreaks, type ChartSize, defaultRowPx, lastUsedRow, placeCharts, placeNotes, sheetSizes } from "./geometry";
 import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from "./number-formats";
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
 import { literalChartText, postProcessWorkbook } from "./post-pass";
-import { planPrintLayout } from "./print";
+import { columnPx, DEFAULT_COL_PX, planPrintLayout, printedWidthPx } from "./print";
 import { FormatCache, resolveStyle, rgb } from "./styles";
 import { expandWaterfalls, WATERFALL_BASE } from "./waterfall";
 import { withWaitingNotes } from "./chart-data";
-import { fitHeader, headerRowHeight, isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
+import { headerRowHeight, isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
 
 // WorkbookSpec -> .xlsx bytes. wasm-xlsxwriter (rust_xlsxwriter) writes cells,
 // formats, tables, merges, notes, names and native charts; a zip post-pass adds
-// what the binding lacks (tab colours, conditional formats, data validation,
-// hidden columns). Cached formula values are 0 here: `buildWorkbook` recalculates.
-
-/** Default engine column width / row height in pixels, used to size charts. */
-const COL_PX = 64;
-const ROW_PX = 20;
+// what the binding lacks (tab colours, conditional formats, data validation).
+// Cached formula values are 0 here: `buildWorkbook` recalculates.
 
 const TOTAL_LABEL: Record<string, string> = {
   hu: "Összesen",
@@ -77,25 +71,21 @@ export async function compileWorkbook(written: WorkbookSpec, opts: CompileWorkbo
   const sheetByLower = new Map(spec.sheets.map((s) => [s.name.toLowerCase(), s.name]));
 
   // Empty cells and row heights follow the default format.
-  wb.setDefaultFormat(formats.get({}), defaultRowPx(spec.font!.size!), COL_PX);
+  wb.setDefaultFormat(formats.get({}), defaultRowPx(spec.font!.size!), DEFAULT_COL_PX);
   if (spec.title) {
     wb.setProperties(new X.DocProperties().setTitle(spec.title));
   }
 
+  const breaks = new Map<string, number[]>();
   for (const sheet of spec.sheets) {
     const ws = wb.addWorksheet();
     ws.setName(sheet.name);
-    writeSheet(ws, sheet, { spec, formats, named, sheetByLower });
+    breaks.set(sheet.name, writeSheet(ws, sheet, { spec, formats, named, sheetByLower }));
   }
   for (const n of spec.names ?? []) {
     wb.defineName(n.name, `=${n.ref}`);
   }
-  return finishMetadata(await postProcessWorkbook(wb.saveToBufferSync(), spec), opts.provenance);
-}
-
-/** Default row height in pixels for a font size: 17 px (12.75 pt) up to 10 pt, 20 px (15 pt) at 11 pt, as Excel sets them. */
-export function defaultRowPx(fontPt: number): number {
-  return fontPt <= 10 ? 17 : Math.ceil(fontPt * 1.8);
+  return finishMetadata(await postProcessWorkbook(wb.saveToBufferSync(), spec, breaks), opts.provenance);
 }
 
 interface Ctx {
@@ -105,7 +95,8 @@ interface Ctx {
   sheetByLower: ReadonlyMap<string, string>;
 }
 
-function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
+/** Writes one sheet and returns the rows (0-based) that start a new printed page. */
+function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx): number[] {
   const { formats, named } = ctx;
   // Money and amounts in the accounting style; every plain percent on the sheet at one precision.
   const percent = percentDecimals([
@@ -115,66 +106,20 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   const accounting = ctx.spec.accounting !== false;
   formats.numFmt = (f) => percentFormat(accounting ? accountingFormat(f, ctx.spec.locale) : f, percent);
 
-  // Widths: explicit ones from the spec, estimated ones for every other used column.
-  const explicit = new Map<number, number>();
-  for (const c of sheet.columns ?? []) {
-    if (c.width !== undefined) explicit.set(columnToIndex(c.col.toUpperCase()), c.width);
+  const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!, ctx.spec.locale);
+  const { widths, headerLines } = sizes;
+  const placed = placeCharts(sheet, sizes);
+  const notes = placeNotes(sheet, sizes, placed.map((p) => p.box), NOTE_STYLE.fontSize!, ctx.spec.font!.size!, printedWidthPx(sheet, widths, ctx.spec.locale));
+  for (const n of notes.notes) {
+    if (n.lines > 1) sizes.heights.set(n.row, Math.max(sizes.heights.get(n.row) ?? 0, headerRowHeight(n.lines, NOTE_STYLE.fontSize!)));
   }
-  for (const t of sheet.tables ?? []) {
-    const at = parseCellRef(t.at)!;
-    t.columns.forEach((col, i) => {
-      if (col.width !== undefined && !explicit.has(at.col + i)) explicit.set(at.col + i, col.width);
-    });
-    // A spec width over a table column is a floor: raised to its longest literal cell, so no text is cut.
-    t.columns.forEach((_, i) => {
-      const given = explicit.get(at.col + i);
-      if (given !== undefined) explicit.set(at.col + i, Math.max(given, tableDataWidth(t, i)));
-    });
-  }
-  const widths = new Map<number, number>();
-  for (const [col, width] of estimateColumnWidths(sheet, named)) {
-    if (!explicit.has(col)) {
-      ws.setColumnWidth(col, width);
-      widths.set(col, width);
-    }
-  }
-  for (const [col, width] of explicit) {
-    ws.setColumnWidth(col, width);
-    widths.set(col, width);
-  }
-  // A table header never clips: a narrow column wraps it (and grows to its longest word).
-  const headerLines = new Map<TableSpec, number>();
-  for (const t of sheet.tables ?? []) {
-    const at = parseCellRef(t.at)!;
-    let lines = 1;
-    t.columns.forEach((c, i) => {
-      const col = at.col + i;
-      const fit = fitHeader(c.header, widths.get(col) ?? 8.43, isFigureColumn(t, i));
-      if (fit.width > (widths.get(col) ?? 8.43)) {
-        ws.setColumnWidth(col, fit.width);
-        widths.set(col, fit.width);
-      }
-      lines = Math.max(lines, fit.lines);
-    });
-    headerLines.set(t, lines);
-    if (lines > 1) ws.setRowHeight(at.row, headerRowHeight(lines, ctx.spec.font?.size ?? 10));
-  }
-  // A label outside tables with a filled cell to its right is not clipped: its column grows, or it wraps.
-  const labels = fitLabels(sheet, named, widths, ctx.spec.font?.size ?? 10);
-  for (const [col, width] of labels.widths) {
-    ws.setColumnWidth(col, width);
-    widths.set(col, width);
-  }
-  const labelRows = new Map<number, number>();
-  for (const [ref, lines] of labels.wrap) {
-    const row = parseCellRef(ref)!.row;
-    labelRows.set(row, Math.max(labelRows.get(row) ?? 1, lines));
-  }
-  for (const [row, lines] of labelRows) ws.setRowHeight(row, headerRowHeight(lines, ctx.spec.font?.size ?? 10));
-  for (const c of sheet.columns ?? []) {
-    // Hidden columns need a <col> element; the post-pass flags it hidden.
-    const col = columnToIndex(c.col.toUpperCase());
-    if (c.hidden && !explicit.has(col)) ws.setColumnWidth(col, 8.43);
+  for (const [col, width] of widths) ws.setColumnWidth(col, width);
+  for (const [row, height] of sizes.heights) ws.setRowHeight(row, height);
+  for (const col of sizes.hidden) {
+    // Width 0 hides a column, and the engine places charts and comments past it. The file keeps
+    // the width set before it, but not the default one: 1 px more brings the column back visible.
+    if (columnPx(widths.get(col) ?? 8.43) === DEFAULT_COL_PX) ws.setColumnWidth(col, 8.5);
+    ws.setColumnWidth(col, 0);
   }
 
   const freeze = sheet.freeze ?? defaultFreeze(sheet);
@@ -183,7 +128,9 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   }
   // A sheet laid out as a report (a table or a row of headers) reads cleaner without the cell grid.
   if (!(sheet.gridlines ?? !isReportSheet(sheet))) ws.setScreenGridlines(false);
-  const print = planPrintLayout(sheet, widths, ctx.spec.locale);
+  const noteShift = (sheet.notes?.length ?? 0) + 1;
+  const lastNote = notes.notes.at(-1);
+  const print = planPrintLayout(sheet, widths, ctx.spec.locale, sizes, lastNote && { last: lastNote.row, at: notes.at, shift: noteShift });
   ws.setPaperSize(print.paper);
   if (print.landscape) ws.setLandscape();
   if (print.fitPage) ws.setPrintFitToPages(1, 1);
@@ -213,12 +160,21 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     ws.mergeRange(r.start.row, r.start.col, r.end.row, r.end.col, "", fmt);
   }
 
+  for (const [ref, endCol] of sizes.spans) {
+    const { row, col } = parseCellRef(ref)!;
+    const cell = cellByRef.get(ref);
+    ws.mergeRange(row, col, row, endCol, "", formats.get({ valign: "top", ...resolveStyle(cell?.role, cell?.style, named), wrap: true }));
+  }
+
+  const groupLabels = new Set((sheet.merges ?? []).map((m) => parseRangeRef(m)!).filter((r) => r.end.row > r.start.row).map((r) => formatCellRef(r.start)));
   const styleOf = (c: SheetSpec["cells"][number]) => resolveStyle(c.role ?? (c.formula ? "calc" : undefined), c.style, named);
   for (const cell of sheet.cells) {
     const { row, col } = parseCellRef(cell.ref)!;
     let style = styleOf(cell);
     const placeholder = cell.placeholder === true || (typeof cell.value === "string" && hasPlaceholder(cell.value));
-    if (labels.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
+    if (sizes.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
+    const ref = formatCellRef({ row, col });
+    if (!style.valign && (sizes.spans.has(ref) || (sizes.topRows.has(row) && !groupLabels.has(ref)))) style = { ...style, valign: "top" };
     if (cell.role === "header" && !style.align) {
       // A header over a figure sits right like the figures under it (the first filled cell below, past blank rows).
       const below = firstFilledBelow(cellByRef, row, col);
@@ -261,15 +217,17 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     }
   }
 
-  for (const table of sheet.tables ?? []) writeTable(ws, table, ctx, (headerLines.get(table) ?? 1) > 1);
-  // Notes go one free row under everything the sheet holds; a chart anchored at or below them moves down.
-  // Notes that would fall past the last row of the grid (1 048 576 rows) are left out.
-  const notesAt = sheet.notes?.length ? lastUsedRow(sheet) + 2 : Number.POSITIVE_INFINITY;
-  (sheet.notes ?? []).forEach((text, k) => {
-    if (notesAt + k < 1_048_576) ws.writeStringWithFormat(notesAt + k, 0, text, formats.get(NOTE_STYLE));
-  });
-  const shift = (sheet.notes?.length ?? 0) + 1;
-  for (const chart of sheet.charts ?? []) insertChart(ws, sheet, chart, ctx, parseCellRef(chart.anchor)!.row >= notesAt ? shift : 0);
+  for (const table of sheet.tables ?? []) writeTable(ws, table, ctx, (headerLines.get(table) ?? 1) > 1, sizes.topRows);
+  for (const n of notes.notes) {
+    const fmt = formats.get(n.lines > 1 ? { ...NOTE_STYLE, wrap: true, valign: "top" } : NOTE_STYLE);
+    if (n.lines > 1 && n.endCol > 0) ws.mergeRange(n.row, 0, n.row, n.endCol, "", fmt);
+    ws.writeStringWithFormat(n.row, 0, n.text, fmt);
+  }
+  const shiftOf = (row: number) => (row >= notes.at ? noteShift : 0);
+  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, shiftOf(placed[i]!.box.start.row)));
+  if (print.fitPage) return [];
+  const printed = placed.map((p) => ({ row: p.box.start.row + shiftOf(p.box.start.row), height: p.size.height }));
+  return chartPageBreaks(sheet, named, sizes, ctx.spec.font!.size!, printed, print.pagePx);
 }
 
 /** A note line under the sheet's tables: small, italic, grey. */
@@ -307,15 +265,6 @@ export function defaultFreeze(sheet: SheetSpec): { rows: number; cols: number } 
   const header = Math.min(...tableHeaders, loose >= 0 ? loose : Number.POSITIVE_INFINITY);
   if (!Number.isFinite(header) || header > 10) return undefined;
   return lastUsedRow(sheet) - header > FREEZE_AFTER_ROWS ? { rows: header + 1, cols: 0 } : undefined;
-}
-
-/** The last row (0-based) any cell, table (with its totals row) or merge uses; -1 for an empty sheet. */
-export function lastUsedRow(sheet: SheetSpec): number {
-  let last = -1;
-  for (const c of sheet.cells) last = Math.max(last, parseCellRef(c.ref)!.row);
-  for (const t of sheet.tables ?? []) last = Math.max(last, parseCellRef(t.at)!.row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0));
-  for (const m of sheet.merges ?? []) last = Math.max(last, parseRangeRef(m)!.end.row);
-  return last;
 }
 
 /** How far down a header looks for the first filled cell of its column. */
@@ -380,10 +329,23 @@ export function placeholderStyle(style: CellStyle): CellStyle {
 /** The comment every placeholder cell carries (before the cell's own note). */
 export const PLACEHOLDER_NOTE = "Placeholder: replace with the real value.";
 
-/** A literal number, or a formula/number with a non-text number format. */
+/** Functions that only return a number (or an error). */
+const NUMBER_FUNCTIONS = new Set(
+  "ABS AVERAGE AVERAGEIF AVERAGEIFS COUNT COUNTA COUNTBLANK COUNTIF COUNTIFS INT MAX MEDIAN MIN MOD PRODUCT ROUND ROUNDDOWN ROUNDUP SQRT SUBTOTAL SUM SUMIF SUMIFS SUMPRODUCT".split(" "),
+);
+
+/** True for arithmetic and sums ("C2+C3", "SUM(C2:C9)"). A lone reference, a join or a choice can give text. */
+function givesNumber(formula: string): boolean {
+  const bare = formula.replace(/^=/, "").replace(/"[^"]*"/g, "0").replace(/'[^']*'!/g, "");
+  if (/[&<>={}[\]]/.test(bare)) return false;
+  const calls = [...bare.matchAll(/([A-Za-z_][\w.]*)\(/g)].map((m) => m[1]!.toUpperCase());
+  return calls.every((name) => NUMBER_FUNCTIONS.has(name)) && (calls.length > 0 || /[-+*/^]/.test(bare));
+}
+
+/** A literal number, a number or formula with a non-text number format, or a formula that only gives a number. */
 function isFigureCell(value: CellValue | undefined, formula: string | undefined, numFmt: string | undefined): boolean {
   if (numFmt) return isFigureFormat(numFmt);
-  return !formula && typeof value === "number";
+  return formula ? givesNumber(formula) : typeof value === "number";
 }
 
 /** Functions that return an array: the engine writes them as dynamic-array formulas. */
@@ -432,7 +394,9 @@ const TOTAL_FN: Record<string, () => X.TableFunction> = {
   max: () => X.TableFunction.max(),
 };
 
-function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boolean) {
+const TOP = { valign: "top" as const };
+
+function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boolean, topRows: ReadonlySet<number>) {
   const { formats, spec } = ctx;
   const at = parseCellRef(table.at)!;
   const dataRows = Math.max(table.rows.length, 1);
@@ -440,10 +404,10 @@ function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boo
   const lastCol = at.col + table.columns.length - 1;
 
   const numFmtOf = (i: number) => columnMoneyFormat(table.columns[i].header, table.columns[i].numFmt, isFigureColumn(table, i), spec.locale);
-  const columnFormat = (i: number, formula: boolean, placeholder = false) => {
+  const columnFormat = (i: number, formula: boolean, placeholder = false, top = false) => {
     const c = table.columns[i];
     const fmt = numFmtOf(i);
-    const own = { ...(fmt ? { numFmt: fmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}) };
+    const own = { ...(fmt ? { numFmt: fmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}), ...(top ? TOP : {}) };
     const style = resolveStyle(c.role ?? (formula ? "calc" : undefined), own, ctx.named);
     return formats.get(placeholder ? placeholderStyle(style) : style);
   };
@@ -481,17 +445,18 @@ function writeTable(ws: X.Worksheet, table: TableSpec, ctx: Ctx, wrapHeader: boo
     cells.forEach((cell, i) => {
       const row = at.row + 1 + r;
       const col = at.col + i;
+      const top = topRows.has(row);
       if (cell && typeof cell === "object") {
-        writeFormula(ws, row, col, cell.formula, columnFormat(i, true));
+        writeFormula(ws, row, col, cell.formula, columnFormat(i, true, false, top));
       } else if (typeof cell === "string" && hasPlaceholder(cell)) {
-        writeValue(ws, row, col, showPlaceholders(cell), columnFormat(i, false, true), false);
+        writeValue(ws, row, col, showPlaceholders(cell), columnFormat(i, false, true, top), false);
         ws.insertNote(row, col, new X.Note(PLACEHOLDER_NOTE).addAuthorPrefix(false));
       } else {
-        writeValue(ws, row, col, cell, columnFormat(i, false), false);
+        writeValue(ws, row, col, cell, columnFormat(i, false, false, top), false);
       }
     });
   });
-  if (table.totalsRow) writeTotalsRow(ws, table, lastRow, at.col, ctx);
+  if (table.totalsRow) writeTotalsRow(ws, table, lastRow, at.col, ctx, topRows.has(lastRow));
 }
 
 /**
@@ -519,11 +484,11 @@ const structuredColumn = (header: string) => header.replace(/['#[\]]/g, "'$&");
  * of them bold (LibreOffice ignores the table style's total look). A total is
  * black and bold whatever its column's role; the column's number format stays.
  */
-function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol: number, ctx: Ctx) {
+function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol: number, ctx: Ctx, top: boolean) {
   table.columns.forEach((c, i) => {
     const col = firstCol + i;
     const numFmt = columnMoneyFormat(c.header, c.numFmt, isFigureColumn(table, i), ctx.spec.locale);
-    const own = { ...(numFmt ? { numFmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}) };
+    const own = { ...(numFmt ? { numFmt } : {}), ...(needsLeadIndent(table, i) ? { indent: 1 } : {}), ...(top ? TOP : {}) };
     const fmt = ctx.formats.get(resolveStyle("total", own, ctx.named));
     const total = columnTotal(table, i, ctx.spec.locale);
     const code = total && total !== "none" ? TOTAL_CODE[total] : undefined;
@@ -537,8 +502,10 @@ function writeTotalsRow(ws: X.Worksheet, table: TableSpec, row: number, firstCol
   });
 }
 
-/** Default series colours: the accent, the second accent, then muted tones. */
-const SERIES_COLORS = [PALETTE.accent, PALETTE.accent2, "7A8FA6", "9CA3AF", "4B6B8F", "D9A68A"] as const;
+/** Default chart colours: the two accents first, then blends that can be told apart, as in decks. */
+const chartColors = (n: number) => chartPalette({ ...PALETTE, paper: "FFFFFF" }, n);
+/** Slices beyond this many keep the colour of the program that opens the file. */
+const MAX_COLORED_SLICES = 60;
 
 /** Engine chart type per spec type: [plain, stacked, 100 % stacked]. Waterfalls arrive expanded to stacked columns. */
 const CHART_TYPE: Record<WorkbookChartSpec["type"], [X.ChartType, X.ChartType, X.ChartType]> = {
@@ -642,16 +609,33 @@ function sourceNumFmt(ref: string, ownSheet: string, ctx: Ctx): string | undefin
 }
 
 /**
+ * Percent labels on a pie or doughnut, on by default up to `LABEL_MAX_POINTS`
+ * slices. The white box keeps them readable on every slice, also when a template
+ * or a person recolours it. On a pie the program moves the label of a thin slice
+ * outside. A ring has no such place, so its number format hides shares under 3%.
+ */
+function shareLabels(spec: WorkbookChartSpec, type: "pie" | "doughnut"): X.ChartDataLabel | undefined {
+  if (!(spec.showValues ?? rangeSize(spec.series[0]!.values) <= LABEL_MAX_POINTS)) return undefined;
+  const label = new X.ChartDataLabel()
+    .showPercentage()
+    .setNumFormat(type === "pie" ? '[=0]"";0%' : '[<0.03]"";0%')
+    .setFont(new X.ChartFont().setSize(9).setColor(rgb(PALETTE.ink)))
+    .setFormat(new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb("FFFFFF"))));
+  return type === "pie" ? label.setPosition(X.ChartDataLabelPosition.BestFit) : label;
+}
+
+/**
  * Value labels for a chart: on by default for a plain (not stacked, not combo,
  * single axis) column, bar or line chart with at most `LABEL_MAX_POINTS` points
  * whose number format is known. The post-pass then drops the value axis and its
  * grid, which only repeat the figures.
  */
 function valueLabels(spec: WorkbookChartSpec, ownSheet: string, ctx: Ctx): X.ChartDataLabel | undefined {
+  if (spec.type === "pie" || spec.type === "doughnut") return shareLabels(spec, spec.type);
   const plain = (spec.type === "column" || spec.type === "bar" || spec.type === "line") && !spec.stacked && spec.series.every((s) => !s.secondaryAxis && (!s.type || s.type === spec.type));
   const points = spec.series.reduce((n, s) => n + rangeSize(s.values), 0);
   if (spec.showValues === false || (spec.showValues === undefined && !(plain && points <= LABEL_MAX_POINTS))) return undefined;
-  if (spec.type === "pie" || spec.type === "doughnut" || spec.type === "scatter" || spec.type === "waterfall") return undefined;
+  if (spec.type === "scatter" || spec.type === "waterfall") return undefined;
   const fmt = spec.yAxis?.numFmt ?? sourceNumFmt(spec.series[0]!.values, ownSheet, ctx);
   if (!fmt && spec.showValues === undefined) return undefined;
   let label = new X.ChartDataLabel()
@@ -662,7 +646,7 @@ function valueLabels(spec: WorkbookChartSpec, ownSheet: string, ctx: Ctx): X.Cha
   return label;
 }
 
-function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec, ctx: Ctx, rowShift = 0) {
+function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec, ctx: Ctx, size: ChartSize, rowShift: number) {
   const chart = new X.Chart(CHART_TYPE[spec.type][grouping(spec.stacked)]);
   const pie = spec.type === "pie" || spec.type === "doughnut";
   const mixable = !pie && spec.type !== "scatter" && spec.type !== "bar";
@@ -671,12 +655,13 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
   const other = otherType ? new X.Chart(CHART_TYPE[otherType][otherType === "line" ? 0 : grouping(spec.stacked)]) : undefined;
 
   if (spec.title) {
-    const pt = chartTitlePt(spec.title, ((spec.widthCols ?? 8) * COL_PX) / 96);
+    const pt = chartTitlePt(spec.title, size.width / 96);
     chart.title().setName(literalChartText(spec.title)).setFont(new X.ChartFont().unsetBold().setSize(pt).setColor(rgb(PALETTE.ink)));
   }
   const labels = valueLabels(spec, sheet.name, ctx);
+  const palette = chartColors(spec.series.length);
   let secondary = false;
-  for (const s of spec.series) {
+  for (const [i, s] of spec.series.entries()) {
     const type = mixable ? seriesType(spec, s) : spec.type;
     const target = other && type === otherType ? other : chart;
     const line = type === "line" || type === "scatter";
@@ -684,13 +669,17 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
     if (spec.categories) series = series.setCategories(chartRange(spec.categories, sheet.name, ctx));
     if (s.name) series = series.setName(literalChartText(s.name));
     // Series take the palette's colours unless the spec names one: the chart matches the header band.
-    const color = s.color ?? (pie ? undefined : SERIES_COLORS[spec.series.indexOf(s) % SERIES_COLORS.length]);
+    const color = s.color ?? (pie ? undefined : palette[i]);
     if (s.name === WATERFALL_BASE) series = series.setFormat(new X.ChartFormat().setNoFill().setNoBorder());
     else if (color && !pie) {
       const format = line
         ? new X.ChartFormat().setLine(new X.ChartLine().setColor(rgb(color)).setWidth(2.25))
         : new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb(color)));
       series = series.setFormat(format);
+    }
+    if (pie) {
+      const slices = chartColors(Math.min(rangeSize(s.values), MAX_COLORED_SLICES));
+      series = series.setPoints(slices.map((c) => new X.ChartPoint().setFormat(new X.ChartFormat().setSolidFill(new X.ChartSolidFill().setColor(rgb(c))).setBorder(new X.ChartLine().setColor(rgb("FFFFFF")).setWidth(0.75)))));
     }
     if (s.secondaryAxis && !pie && spec.type !== "scatter") {
       series = series.setSecondaryAxis(true);
@@ -725,8 +714,8 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
   if (legend === "none") chart.legend().setHidden();
   else chart.legend().setPosition(LEGEND[legend]);
 
-  chart.setWidth((spec.widthCols ?? 8) * COL_PX);
-  chart.setHeight((spec.heightRows ?? 15) * ROW_PX);
+  chart.setWidth(size.width);
+  chart.setHeight(size.height);
   const at = parseCellRef(spec.anchor)!;
   ws.insertChart(at.row + rowShift, at.col, chart);
 }

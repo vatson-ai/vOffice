@@ -56,6 +56,7 @@ export {
 export { EMPTY_BAND_PT, emptyAreaRatio, NEAR_EMPTY_RATIO, nearEmptyPages } from "./page-fill";
 export { AVG_CHAR_EM, BOLD_WIDTH, breakLines, charEm, figureWidth, LINE_EM, textWidth, wrappedLines } from "./text-measure";
 export { fileOrigin, forOrigin, hostRunner, LAYOUT_ONLY_IDS, mergePreviewFindings, parsePages, previewFile, sniffKind } from "./preview/preview";
+export { formatNumber } from "./preview/numfmt";
 export { parseDeck, type DeckModel } from "./preview/deck";
 export { loadRasteriser, rasteriseSvg, slideSvg, woffToSfnt } from "./preview/draw";
 export {

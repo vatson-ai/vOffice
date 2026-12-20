@@ -1,6 +1,7 @@
 import { openZip } from "@vatsonai/office-read";
 import { PALETTE, type WorkbookSpec } from "@vatsonai/office-spec";
 import { readXlsxStyles } from "@vatsonai/office-style";
+import { replaceBetween } from "../pptx/xml-spans";
 import type { TemplateNote } from "./docx";
 import { Package } from "./package";
 import { mainPart, setCoreProperties, setMainContentType } from "./shared";
@@ -193,11 +194,11 @@ export async function applyXlsxTemplate(ours: Uint8Array, template: Uint8Array, 
   if (numFmts.length === 0) xml = xml.replace(/<numFmts count="0"><\/numFmts>/, "");
   out.set("xl/styles.xml", xml);
 
-  // Chart series colours become theme accents.
+  // Chart series colours become theme accents. Slices lose their fixed colours, so a pie takes the accents too.
   for (const part of out.parts.filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))) {
     const chart = (await out.text(part))!;
     let n = 0;
-    const next = chart.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
+    const next = replaceBetween(chart, "<c:dPt>", "</c:dPt>", () => "").replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
       const accent = `accent${(n++ % 6) + 1}`;
       return ser.replace(/(<c:ser>[\s\S]*?<c:spPr>[\s\S]*?)<a:srgbClr val="[0-9A-Fa-f]{6}"\s*\/>/, (_m: string, g1: string) => `${g1}<a:schemeClr val="${accent}"/>`);
     });

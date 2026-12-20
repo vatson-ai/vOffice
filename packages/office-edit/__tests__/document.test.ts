@@ -2,15 +2,16 @@ import { buildDocument } from "@vatsonai/office-compile";
 import { readText } from "@vatsonai/office-read";
 import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DOCUMENT_SPEC } from "@vatsonai/office-spec";
-import { comparePackages, documentPageBreakCandidates, editDocument, outlineDocument, type EditResult, type EditSuccess } from "../src/index";
+import { comparePackages, documentPageBreakCandidates, editDocument, outlineDocument, type DocumentEditPlanInput, type EditResult, type EditSuccess } from "../src/index";
 import { OfficePackage } from "../src/package";
-import { handDocument } from "./fixtures";
+import { fieldDocument, handDocument, reviewedDocument } from "./fixtures";
 
 function ok(r: EditResult): EditSuccess & { bytes: Uint8Array } {
   if (!r.ok) throw new Error(`${r.error} | candidates: ${r.candidates.join("; ")}`);
   return r as EditSuccess & { bytes: Uint8Array };
 }
 
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 const doc = (bytes: Uint8Array) => new OfficePackage(bytes).need("word/document.xml");
 const text = async (bytes: Uint8Array) => (await readText(bytes, { kind: "docx" })).text;
 
@@ -195,6 +196,194 @@ describe("editDocument on a hand-written document", () => {
     const o = outlineDocument(src);
     expect(o[0]).toBe("Title (paragraph 1): Service agreement");
     expect(o).toContain("  H2 (paragraph 7): Payment terms");
+  });
+});
+
+describe("editDocument on a reviewed document with merged cells", () => {
+  const src = reviewedDocument();
+  const track = { author: "Smith & Co", date: "2026-12-01T09:00:00Z" };
+  const rows = (xml: string) => xml.match(/<w:tr[ >].*?<\/w:tr>/gs) ?? [];
+  /** Each row as its cell texts; a cell that continues the merge above it reads "^". */
+  const grid = (bytes: Uint8Array) =>
+    rows(doc(bytes)).map((tr) =>
+      (tr.match(/<w:tc>.*?<\/w:tc>/gs) ?? []).map((tc) => (/<w:vMerge\/>/.test(tc) ? "^" : [...tc.matchAll(/<w:t [^>]*>([^<]*)/g)].map((m) => m[1]).join(""))).join(" | "),
+    );
+  const before = grid(src);
+  const addRow = async (after: string, values: (string | number | null)[], tracked = false) => ok(await editDocument(src, { ops: [{ op: "add_table_row", after, values }], ...(tracked ? { track } : {}) }));
+
+  it("marks deleted paragraphs and rows where the file format allows it", async () => {
+    const r = ok(await editDocument(src, { track, ops: [{ op: "delete_section", heading: "1. Fees" }, { op: "delete_section", heading: "2. Regions" }] }));
+    const xml = doc(r.bytes);
+    const marks = [...xml.matchAll(/<w:pPr>(?:<w:pStyle [^>]*>)?<w:rPr>(.*?)<\/w:rPr>/g)].map((m) => m[1]!.replace(/<w:(\w+)[^>]*>/g, "$1 ").trim());
+    expect(new Set(marks)).toEqual(new Set(["del b", "ins del b", "del"]));
+    expect(rows(xml).map((tr) => /<w:trPr>(.*?)<\/w:trPr>/.exec(tr)![1]!.replace(/<w:(\w+)[^>]*>/g, "$1 ").trim())).toEqual(["cantSplit tblHeader del", ...Array(4).fill("cantSplit del"), "cantSplit ins del"]);
+    expect(new Set([...xml.matchAll(/w:author="([^"]*)"/g)].map((m) => m[1]))).toEqual(new Set(["Ana Ruiz", "Smith &amp; Co"]));
+    // A paragraph and a table that are already marked as deleted get no second mark.
+    const again = ok(await editDocument(r.bytes, { track, ops: [{ op: "delete_paragraph", anchor: { index: 1 } }] }));
+    expect(same(again.bytes, r.bytes)).toBe(true);
+  });
+
+  it("a row added after a merged label goes under all its rows and takes none of them", async () => {
+    expect((await addRow("North", ["South", "January", "Ola"])).changes[0]).toContain("under the 3 merged rows");
+    for (const tracked of [false, true]) {
+      const r = await addRow("North", ["South", "January", "Ola"], tracked);
+      expect(grid(r.bytes)).toEqual([...before.slice(0, 4), "South | January | Ola", ...before.slice(4)]);
+      expect(doc(r.bytes).match(/<w:vMerge/g)).toHaveLength(5);
+    }
+  });
+
+  it("a null under a merged label adds the row to that label", async () => {
+    const r = await addRow("North", [null, "April", "Ola"]);
+    expect(grid(r.bytes)).toEqual([...before.slice(0, 4), "^ | April | Ola", ...before.slice(4)]);
+  });
+
+  it("a row added inside another column's merge keeps that merge whole", async () => {
+    const r = await addRow("East", ["South", "January"]);
+    expect(grid(r.bytes)).toEqual([...before.slice(0, 5), "South | January | ^", before[5]]);
+    const lost = await editDocument(src, { ops: [{ op: "add_table_row", after: "East", values: ["South", "January", "Ola"] }] });
+    expect(lost).toMatchObject({ ok: false, error: expect.stringContaining("Cell 3") });
+  });
+
+  it("joins a merge of another column that starts lower in the group", async () => {
+    const pkg = new OfficePackage(src);
+    const cell = (t: string) => `<w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">${t}</w:t>`;
+    const merged = (t: string, m: string) => cell(t).replace("</w:tcPr>", `${m}</w:tcPr>`);
+    pkg.write("word/document.xml", pkg.need("word/document.xml").replace(cell("Max"), merged("Max", '<w:vMerge w:val="restart"/>')).replace('<w:vMerge w:val="restart"/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">Noa', '<w:vMerge/></w:tcPr><w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">Noa'));
+    const bytes = pkg.save().bytes;
+    expect(grid(bytes).slice(3)).toEqual(["^ | March | Max", "East | January | ^", "West | January | ^"]);
+    const r = ok(await editDocument(bytes, { ops: [{ op: "add_table_row", after: "North", values: ["South", "January"] }] }));
+    expect(grid(r.bytes).slice(3)).toEqual(["^ | March | Max", "South | January | ^", "East | January | ^", "West | January | ^"]);
+  });
+
+  it("a copied row takes no tracked change from the row it follows", async () => {
+    const trPr = (bytes: Uint8Array) => /<w:trPr>(.*?)<\/w:trPr>/.exec(rows(doc(bytes)).at(-1)!)![1]!;
+    expect(trPr((await addRow("West", ["South", "January", "Ola"])).bytes)).toBe("<w:cantSplit/>");
+    const r = await addRow("West", ["South", "January", "Ola"], true);
+    expect(trPr(r.bytes)).toMatch(/^<w:cantSplit\/><w:ins w:id="\d+" w:author="Smith &amp; Co" w:date="[^"]*"\/>$/);
+    expect(rows(doc(r.bytes)).at(-1)).toMatch(/<w:rPr><w:ins [^>]*\/><w:b\/><\/w:rPr>/);
+    // A row under the header is not a second header.
+    expect(doc((await addRow("Region", ["South", "January", "Ola"])).bytes).match(/<w:tblHeader/g)).toHaveLength(1);
+  });
+});
+
+describe.each([
+  ["fields", false],
+  ["fields in the short form", true],
+])("editDocument on a document with %s", (_, simple) => {
+  const src = fieldDocument(simple);
+  const track = { author: "Legal team", date: "2026-12-01T09:00:00Z" };
+  const edit = async (op: DocumentEditPlanInput["ops"][number], tracked = false) => ok(await editDocument(src, { ops: [op], ...(tracked ? { track } : {}) }));
+  /** The short form written out, so both forms read the same. */
+  const longForm = (xml: string) => {
+    const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    return xml
+      .replace(/<w:fldSimple w:instr="([^"]*)"(\/?)>/g, (_m, code: string, empty: string) => `${char("begin")}<w:r><w:instrText>${code.replaceAll("&quot;", '"')}</w:instrText></w:r>${char(empty ? "end" : "separate")}`)
+      .replaceAll("</w:fldSimple>", char("end"));
+  };
+  const paras = (xml: string) => longForm(xml).match(/<w:p>.*?<\/w:p>/gs) ?? [];
+  const accept = (xml: string) => xml.replace(/<w:del .*?<\/w:del>/gs, "");
+  const reject = (xml: string) => xml.replace(/<w:ins .*?<\/w:ins>/gs, "").replace(/delText/g, "t").replace(/delInstrText/g, "instrText");
+  /** A paragraph as text, with each field as {code|result}. */
+  const read = (p: string) =>
+    [...p.matchAll(/fldCharType="(\w+)"|<w:(?:t|instrText)(?: [^>]*)?>([^<]*)|<w:(sym)/g)].map((m) => (m[1] ? { begin: "{", separate: "|", end: "}" }[m[1]] : m[3] ? "*" : m[2])).join("");
+  const before = paras(doc(src)).map(read);
+  const REF = "{ REF _Ref1 \\h |2}";
+  const days = (n: string, ref = REF) => `Payment under section ${ref} is due within ${n} days.`;
+
+  it("reads as the text on the page", async () => {
+    expect(before[0]).toBe(days("30"));
+    const r = await editDocument(src, { ops: [{ op: "add_comment", on: "under section 3", text: "x", author: "Ana Ruiz" }] });
+    expect(r).toMatchObject({ ok: false, candidates: expect.arrayContaining(["Payment under section 2 is due within 30 days."]) });
+  });
+
+  it.each([false, true])("a rewrite that keeps the result of a field keeps the field (tracked: %s)", async (tracked) => {
+    const r = await edit({ op: "replace_paragraph", anchor: { index: 1 }, text: "Payment under section 2 is due within 14 days." }, tracked);
+    const xml = doc(r.bytes);
+    expect(read(paras(accept(xml))[0]!)).toBe(days("14"));
+    expect(xml.match(/<w:del /g) ?? []).toHaveLength(tracked ? 1 : 0);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it.each([false, true])("text across a field is replaced and the field stays (tracked: %s)", async (tracked) => {
+    const r = await edit({ op: "replace_text", find: "section 2 is due", replace: "clause 2 falls due" }, tracked);
+    const xml = doc(r.bytes);
+    const changed = days("30").replace("section", "clause").replace("is due", "falls due");
+    expect(read(paras(accept(xml))[0]!)).toBe(changed);
+    expect(read(paras(reject(xml))[0]!)).toBe(tracked ? before[0] : changed);
+  });
+
+  it.each([false, true])("a new value for a calculated field becomes text, so it cannot change back (tracked: %s)", async (tracked) => {
+    const r = await edit({ op: "replace_text", find: "section 2", replace: "section 3" }, tracked);
+    const xml = doc(r.bytes);
+    expect(read(paras(accept(xml))[0]!)).toBe(days("30", "3"));
+    expect(read(paras(reject(xml))[0]!)).toBe(tracked ? before[0] : days("30", "3"));
+    expect(xml).not.toMatch(/<w:del [^>]*><w:r><w:instrText/);
+    expect(r.warnings.join()).toContain('"2" (REF)');
+    expect((await validatePackage(r.bytes, "docx")).issues).toEqual([]);
+  });
+
+  it.each([false, true])("text added right after a field goes outside it (tracked: %s)", async (tracked) => {
+    const r = await edit({ op: "replace_text", find: "section 2", replace: "section 2(a)" }, tracked);
+    expect(read(paras(doc(r.bytes))[0]!)).toBe(days("30", `${REF}(a)`));
+  });
+
+  it("new link text keeps the link", async () => {
+    const r = await edit({ op: "replace_text", find: "Our price list", replace: "The tariff" });
+    expect(read(paras(doc(r.bytes))[1]!)).toBe(before[1]!.replace("Our price list", "The tariff"));
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("a rewrite keeps the objects in the paragraph and takes no look from them", async () => {
+    const r = await edit({ op: "replace_paragraph", anchor: { index: 3 }, text: "Approved later by the full board." });
+    const p = paras(doc(r.bytes))[2]!;
+    expect(read(p)).toBe("Approved later* by the full board.");
+    expect(p).toContain("<w:r><w:rPr><w:b/></w:rPr><w:sym ");
+    expect(p.match(/<w:b\/>/g)).toHaveLength(1);
+  });
+
+  it("replacing a number everywhere leaves page numbers alone", async () => {
+    const r = await edit({ op: "replace_text", find: "1", replace: "4", all: true });
+    expect(read(paras(doc(r.bytes))[3]!)).toBe(before[3]!.replace("of 1", "of 4"));
+  });
+
+  it("an index entry stays when the text around it changes", async () => {
+    const r = await edit({ op: "replace_text", find: "Interest is 8%", replace: "Interest is 9%" });
+    expect(read(paras(doc(r.bytes))[4]!)).toBe(before[4]!.replace("8", "9"));
+  });
+
+  it("a tracked delete takes the fields along, and a rejected one brings them back", async () => {
+    for (const i of [1, 2, 4, 5]) {
+      const xml = doc((await edit({ op: "delete_paragraph", anchor: { index: i } }, true)).bytes);
+      expect(read(paras(accept(xml))[i - 1]!)).toBe("");
+      expect(read(paras(reject(xml))[i - 1]!)).toBe(before[i - 1]);
+    }
+  });
+
+  it("a comment on a field goes around the whole field", async () => {
+    const xml = doc((await edit({ op: "add_comment", on: "section 2", text: "Check this.", author: "Ana Ruiz" })).bytes);
+    expect(paras(xml)[0]).toMatch(/fldCharType="end"\/><\/w:r><w:commentRangeEnd /);
+  });
+});
+
+describe("editDocument on a field in the short form", () => {
+  const track = { author: "Legal team", date: "2026-12-01T09:00:00Z" };
+  const withField = (attrs: string) => {
+    const pkg = new OfficePackage(fieldDocument(true));
+    pkg.write("word/document.xml", pkg.need("word/document.xml").replace('<w:fldSimple w:instr=" REF _Ref1 \\h ">', `<w:fldSimple w:instr=" REF _Ref1 \\h "${attrs}>`));
+    return pkg.save().bytes;
+  };
+
+  it("is left byte for byte when the edit does not change its result", async () => {
+    const src = withField(' w:fldLock="1"');
+    const r = ok(await editDocument(src, { track, ops: [{ op: "replace_text", find: "section 2 is due", replace: "clause 2 falls due" }] }));
+    expect(doc(r.bytes)).toContain('<w:fldSimple w:instr=" REF _Ref1 \\h " w:fldLock="1"><w:r><w:t xml:space="preserve">2</w:t></w:r></w:fldSimple>');
+  });
+
+  it("keeps its lock in a tracked deletion", async () => {
+    const src = withField(' w:fldLock="1" w:dirty="0"');
+    const r = ok(await editDocument(src, { track, ops: [{ op: "delete_paragraph", anchor: { index: 1 } }] }));
+    expect(doc(r.bytes)).toContain('<w:r><w:fldChar w:fldCharType="begin" w:fldLock="1" w:dirty="0"/></w:r><w:r><w:delInstrText xml:space="preserve"> REF _Ref1 \\h </w:delInstrText></w:r>');
+    expect((await validatePackage(r.bytes, "docx")).issues).toEqual([]);
   });
 });
 

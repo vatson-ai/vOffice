@@ -1,10 +1,11 @@
 import type { SheetSpec, WorkbookSpec } from "@vatsonai/office-spec";
-import { columnToIndex, indexToColumn, PALETTE, parseQualifiedRange, quoteSheetName } from "@vatsonai/office-spec";
+import { indexToColumn, PALETTE, parseQualifiedRange, quoteSheetName } from "@vatsonai/office-spec";
 import JSZip from "jszip";
 import { stampLang } from "../pptx/post-pass";
+import { replaceBetween } from "../pptx/xml-spans";
 
 // Zip post-pass over the engine's package for features the wasm binding does
-// not expose: sheet tab colours, hidden columns, conditional formatting (with
+// not expose: sheet tab colours, conditional formatting (with
 // its dxf styles), data validation and top-down bar charts, and numbers in a
 // form Excel reads. Plain string edits on known output.
 
@@ -85,22 +86,6 @@ function setTabColor(xml: string, hex: string): string {
   if (/<sheetPr\b[^>]*\/>/.test(xml)) return xml.replace(/<sheetPr\b([^>]*)\/>/, `<sheetPr$1>${tab}</sheetPr>`);
   if (/<sheetPr\b[^>]*>/.test(xml)) return xml.replace(/<sheetPr\b([^>]*)>/, `<sheetPr$1>${tab}`);
   return xml.replace(/(<worksheet\b[^>]*>)/, `$1<sheetPr>${tab}</sheetPr>`);
-}
-
-/** Flags columns hidden; a `<col>` spanning several columns (equal widths) is split around each one. */
-export function hideColumns(xml: string, cols: readonly number[]): string {
-  let out = xml;
-  for (const c of cols) {
-    const n = c + 1;
-    out = out.replace(/<col min="(\d+)" max="(\d+)"([^>]*?)\/>/g, (m, a: string, b: string, attrs: string) => {
-      const min = Number(a);
-      const max = Number(b);
-      if (n < min || n > max || attrs.includes("hidden=")) return m;
-      const part = (lo: number, hi: number, extra = "") => (lo <= hi ? `<col min="${lo}" max="${hi}"${attrs}${extra}/>` : "");
-      return part(min, n - 1) + part(n, n, ' hidden="1"') + part(n + 1, max);
-    });
-  }
-  return out;
 }
 
 const CF_OPERATOR: Record<string, string> = {
@@ -361,35 +346,14 @@ export function expandThisRow(formula: string, table: string): string {
  * Horizontal bar charts list categories bottom-up by default, the reverse of the
  * table they plot. Reverse the category axis and keep the value axis at the
  * bottom (it now crosses at the maximum category), so the chart reads top-down.
+ * The series keep the order of the spec, which chart edits rely on. LibreOffice
+ * lists the legend of side-by-side bars from the last series to the first.
  */
 export function topDownBarChart(xml: string): string {
   if (!/<c:barDir val="bar"\/>/.test(xml)) return xml;
   return xml
     .replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (ax) => ax.replace('<c:orientation val="minMax"/>', '<c:orientation val="maxMin"/>'))
     .replace(/<c:valAx>[\s\S]*?<\/c:valAx>/g, (ax) => ax.replace('<c:crosses val="autoZero"/>', '<c:crosses val="max"/>'));
-}
-
-/**
- * Office and LibreOffice list the legend of a clustered horizontal bar chart
- * bottom-up, the order the bars stack on a bottom-up category axis. With the
- * axis turned top-down (`topDownBarChart`) that reads backwards: Budget and
- * Actual came out as "Actual, Budget". Writing the series in reverse order
- * (`<c:order>` renumbered, `<c:idx>` and so the colours kept) puts the legend
- * back in the spec's order; within each cluster the first spec series is then
- * the lower bar. Stacked bars, columns and single series are left alone.
- */
-export function legendInSeriesOrder(xml: string): string {
-  if (!/<c:barDir val="bar"\/>/.test(xml) || !/<c:grouping val="clustered"\/>/.test(xml)) return xml;
-  return xml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (chart) => {
-    const series = chart.match(/<c:ser>[\s\S]*?<\/c:ser>/g) ?? [];
-    if (series.length < 2) return chart;
-    const first = series[0]!;
-    const last = series[series.length - 1]!;
-    const start = chart.indexOf(first);
-    const end = chart.lastIndexOf(last) + last.length;
-    const reversed = [...series].reverse().map((ser, k) => ser.replace(/<c:order val="\d+"\/>/, `<c:order val="${k}"/>`));
-    return chart.slice(0, start) + reversed.join("") + chart.slice(end);
-  });
 }
 
 /**
@@ -413,6 +377,19 @@ export function zeroBaseValueAxis(xml: string): string {
   }
   return xml.replace(/<c:valAx>[\s\S]*?<\/c:valAx>/g, (ax) =>
     /<c:min\b/.test(ax) ? ax : ax.replace(/<c:scaling>([\s\S]*?)<\/c:scaling>/, (_, inner: string) => `<c:scaling>${inner}<c:min val="0"/></c:scaling>`),
+  );
+}
+
+/**
+ * Bars under zero keep their sign and their fill. Without `<c:invertIfNegative>`
+ * LibreOffice drew and labelled -40 as 40, and other programs may draw the bar
+ * in white. The schema places it after the series fill.
+ */
+export function signedBars(xml: string): string {
+  return replaceBetween(xml, "<c:barChart>", "</c:barChart>", (chart) =>
+    replaceBetween(chart, "<c:ser>", "</c:ser>", (ser) =>
+      ser.includes("<c:invertIfNegative ") ? ser : ser.replace(/<c:(?:pictureOptions|dPt|dLbls|trendline|errBars|cat|val)>/, (next) => `<c:invertIfNegative val="0"/>${next}`),
+    ),
   );
 }
 
@@ -487,9 +464,8 @@ export function styleChart(xml: string): string {
     if (!/<c:spPr>/.test(a)) a = a.replace(/(<c:tickLblPos\b[^>]*\/>)/, `$1${value ? NO_LINE : BASELINE}`);
     return a;
   };
-  // Category labels at the bottom of the plot, not on the zero line when values go negative.
-  const columnLike = !/<c:barDir val="bar"\/>/.test(out);
-  const low = (ax: string) => (columnLike ? ax.replace(/<c:tickLblPos val="nextTo"\/>/, '<c:tickLblPos val="low"/>') : ax);
+  // Category labels at the edge of the plot, not on the zero line where bars under zero cover them.
+  const low = (ax: string) => ax.replace(/<c:tickLblPos val="nextTo"\/>/, '<c:tickLblPos val="low"/>');
   out = out.replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (ax) => low(ax));
   out = out.replace(/<c:dateAx>[\s\S]*?<\/c:dateAx>/g, (ax) => low(ax));
   // Straight lines between points: LibreOffice reads a missing <c:smooth> as smoothed.
@@ -603,7 +579,14 @@ export function waterfallChart(xml: string): string {
   return out;
 }
 
-export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec): Promise<Uint8Array> {
+/** Page breaks above the given rows (0-based). */
+function rowBreaks(rows: readonly number[]): string {
+  if (!rows.length) return "";
+  const items = rows.map((r) => `<brk id="${r}" max="16383" man="1"/>`).join("");
+  return `<rowBreaks count="${rows.length}" manualBreakCount="${rows.length}">${items}</rowBreaks>`;
+}
+
+export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec, breaks: ReadonlyMap<string, readonly number[]> = new Map()): Promise<Uint8Array> {
   const spaced = spec.sheets.some((s) => s.tables?.some((t) => t.columns.some((c) => /[\t\n\r]/.test(c.header))));
   const long = spec.sheets.some((s) => s.cells.some((c) => longNumber(c.value)) || s.tables?.some((t) => t.rows.some((r) => r.some(longNumber))));
   const needs = long || spaced || spec.sheets.some(
@@ -611,7 +594,6 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
       s.tabColor ||
       s.conditionalFormats?.length ||
       s.validations?.length ||
-      s.columns?.some((c) => c.hidden) ||
       s.tables?.some((t) => t.totalsRow || t.rows.some((r) => r.some((c) => typeof c === "object" && c !== null && "formula" in c && c.formula.includes("[@")))) ||
       s.sparklines?.length ||
       s.charts?.length,
@@ -633,12 +615,12 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
     let xml = await qualifyTotalRows(zip, part, await file.async("string"));
     if (long) xml = exponentNumbers(xml);
     if (sheet.tabColor) xml = setTabColor(xml, sheet.tabColor);
-    const hidden = (sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase()));
-    if (hidden.length) xml = hideColumns(xml, hidden);
     const fragment =
       conditionalFormatting(sheet.conditionalFormats ?? [], addDxf, { n: 0 }) +
       dataValidations(sheet.validations ?? [], sheet.name);
     if (fragment) xml = insertBeforeFirst(xml, AFTER_VALIDATIONS, fragment);
+    const pages = rowBreaks(breaks.get(sheet.name) ?? []);
+    if (pages) xml = insertBeforeFirst(xml, AFTER_VALIDATIONS.slice(AFTER_VALIDATIONS.indexOf("colBreaks")), pages);
     xml = addWorksheetExt(xml, sparklineExt(sheet.sparklines ?? [], sheet.name));
     zip.file(part, xml);
   }
@@ -650,7 +632,7 @@ export async function postProcessWorkbook(bytes: Uint8Array, spec: WorkbookSpec)
   }
   for (const path of Object.keys(zip.files).filter((p) => /^xl\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(path)!.async("string");
-    const out = styleChart(localizeChart(waterfallChart(zeroBaseValueAxis(legendInSeriesOrder(topDownBarChart(exponentChartNumbers(restoreChartText(xml)))))), spec.locale, spec.font?.name));
+    const out = styleChart(localizeChart(signedBars(waterfallChart(zeroBaseValueAxis(topDownBarChart(exponentChartNumbers(restoreChartText(xml)))))), spec.locale, spec.font?.name));
     if (out !== xml) zip.file(path, out);
   }
 

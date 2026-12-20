@@ -70,13 +70,40 @@ export function usedWidthPx(sheet: SheetSpec, widths: ReadonlyMap<number, number
 export const DEFAULT_ROW_PX = 20;
 /** Printable height in inches lost to the engine's 0.75" top and bottom margins. */
 const MARGIN_HEIGHT_IN = 1.5;
-/** A sheet up to this share taller than a page is fitted onto it, instead of printing a near-empty second page. */
+/** A sheet up to this share taller than a page, its notes not counted, is fitted onto it, instead of printing a near-empty second page. */
 const FIT_PAGE_OVERFLOW = 1.35;
 /** Fitting onto one page may shrink to this scale, no further. */
 const MIN_PAGE_SCALE = 0.7;
 
-/** Lowest pixel any cell, table or chart of the sheet reaches (default row heights). */
-export function usedHeightPx(sheet: SheetSpec): number {
+/** Row heights of a sheet: points for the rows that differ (0-based), pixels for the rest. */
+export interface RowSizes {
+  heights: ReadonlyMap<number, number>;
+  rowPx: number;
+}
+
+const STANDARD_ROWS: RowSizes = { heights: new Map(), rowPx: DEFAULT_ROW_PX };
+
+export function rowPx(sizes: RowSizes, row: number): number {
+  const pt = sizes.heights.get(row);
+  return pt === undefined ? sizes.rowPx : Math.round((pt * 4) / 3);
+}
+
+/** Rows the sheet's notes take. */
+export interface NoteRows {
+  /** Last note row (0-based). */
+  last: number;
+  /** A chart anchored at or below this row (0-based) moves down by `shift` rows. */
+  at: number;
+  shift: number;
+}
+
+/** Lowest pixel any cell, table, chart or note of the sheet reaches. */
+export function usedHeightPx(sheet: SheetSpec, sizes: RowSizes = STANDARD_ROWS, notes?: NoteRows): number {
+  const top = (row: number) => {
+    let y = row * sizes.rowPx;
+    for (const r of sizes.heights.keys()) if (r < row) y += rowPx(sizes, r) - sizes.rowPx;
+    return y;
+  };
   let lastRow = -1;
   for (const cell of sheet.cells) {
     const at = parseCellRef(cell.ref);
@@ -86,10 +113,11 @@ export function usedHeightPx(sheet: SheetSpec): number {
     const at = parseCellRef(t.at);
     if (at) lastRow = Math.max(lastRow, at.row + Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0));
   }
-  let bottom = (lastRow + 1) * DEFAULT_ROW_PX;
+  if (notes) lastRow = Math.max(lastRow, notes.last);
+  let bottom = top(lastRow + 1);
   for (const chart of sheet.charts ?? []) {
     const at = parseCellRef(chart.anchor);
-    if (at) bottom = Math.max(bottom, (at.row + (chart.heightRows ?? 15)) * DEFAULT_ROW_PX);
+    if (at) bottom = Math.max(bottom, top(at.row + (notes && at.row >= notes.at ? notes.shift : 0)) + (chart.heightRows ?? 15) * DEFAULT_ROW_PX);
   }
   return bottom;
 }
@@ -102,19 +130,34 @@ export interface PrintLayout {
   /** Fit to one page: the sheet is a little taller than a page, so a second page would hold only its last rows. */
   fitPage: boolean;
   usedPx: number;
+  /** Height of the sheet that one printed page holds, in sheet pixels. */
+  pagePx: number;
 }
 
-export function planPrintLayout(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string): PrintLayout {
+function planPrintWidth(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string) {
   const paper = sheet.print?.paper ? (sheet.print.paper === "A4" ? PAPER_A4 : PAPER_LETTER) : paperFor(locale);
   const page = PRINTABLE_PX[paper as keyof typeof PRINTABLE_PX];
   const usedPx = usedWidthPx(sheet, widths);
   const landscape = sheet.print?.landscape ?? sheet.landscape ?? usedPx > page.portrait;
   const pageWidth = landscape ? page.landscape : page.portrait;
   const fitWidth = sheet.print?.fitWidth ?? (usedPx === 0 || pageWidth / usedPx >= MIN_FIT_SCALE);
+  return { paper, landscape, fitWidth, usedPx, pageWidth };
+}
+
+/** Widest a line of text may run, in pixels, before it makes the print smaller or adds a page beside it. */
+export function printedWidthPx(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string): number {
+  const { fitWidth, usedPx, pageWidth } = planPrintWidth(sheet, widths, locale);
+  return fitWidth ? Math.max(usedPx, pageWidth) : pageWidth;
+}
+
+export function planPrintLayout(sheet: SheetSpec, widths: ReadonlyMap<number, number>, locale: string, rows?: RowSizes, notes?: NoteRows): PrintLayout {
+  const { paper, landscape, fitWidth, usedPx, pageWidth } = planPrintWidth(sheet, widths, locale);
   const inches = paper === PAPER_A4 ? { w: 8.27, h: 11.69 } : { w: 8.5, h: 11 };
   const pageHeight = Math.floor(((landscape ? inches.w : inches.h) - MARGIN_HEIGHT_IN) * 96);
-  const usedH = usedHeightPx(sheet);
+  const contentH = usedHeightPx(sheet, rows);
+  const usedH = notes ? usedHeightPx(sheet, rows, notes) : contentH;
   const scale = Math.min(usedPx > 0 ? pageWidth / usedPx : 1, pageHeight / Math.max(usedH, 1), 1);
-  const fitPage = sheet.print?.fitWidth !== false && usedH > pageHeight && usedH <= pageHeight * FIT_PAGE_OVERFLOW && scale >= MIN_PAGE_SCALE;
-  return { paper, landscape, fitWidth, fitPage, usedPx };
+  const fitPage = sheet.print?.fitWidth !== false && usedH > pageHeight && contentH <= pageHeight * FIT_PAGE_OVERFLOW && scale >= MIN_PAGE_SCALE;
+  const widthScale = fitWidth && usedPx > 0 ? Math.min(pageWidth / usedPx, 1) : 1;
+  return { paper, landscape, fitWidth, fitPage, usedPx, pagePx: pageHeight / widthScale };
 }

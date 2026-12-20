@@ -15,7 +15,8 @@ export {
   type WorkbookFormulaErrors,
   type WorkbookSpecRejected,
 } from "./xlsx/build";
-export { axisFormats, balanceLists, barAxisMin, centreOffset, columnDecimals, compileDeck, type ListLayout, type CompileDeckOptions, type CompiledDeck, lineAxisMin, looksLikeShares, roundChartBox, tableColumns, timelineLineY, timelineTitlePt } from "./pptx/compile";
+export { axisFormats, balanceLists, barAxisMin, centreOffset, columnDecimals, compileDeck, type ListLayout, type CompileDeckOptions, type CompiledDeck, lineAxisMin, looksLikeShares, tableColumns, timelineLineY, timelineTitlePt } from "./pptx/compile";
+export { roundChartBox } from "./pptx/round-chart";
 export { buildDeck, type BuildDeckOptions, type BuildDeckResult, type BuiltDeck, type DeckSpecRejected } from "./pptx/build";
 export { compileDocument, figureLabel, isClauseHeading, percentWidths, tocTitle, type CompileDocumentOptions, type CompiledDocument } from "./docx/compile";
 export { deckTheme, type DeckThemeParts } from "./pptx/post-pass";

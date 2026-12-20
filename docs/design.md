@@ -119,7 +119,9 @@ line height for Calibri is 1.22 em, and the page preview uses that value.
   means a plain column, bar or line chart on one axis with at most 8 points,
   when the number format is known (the cells' money or number format). In
   decks it means columns or bars with at most 3 series and 12 points, or one
-  line with at most 8 points. `showValues` overrides the rule. A chart with a
+  line with at most 8 points. `showValues` overrides the rule. Workbook
+  pies and doughnuts with at most 8 slices show percent shares on white boxes.
+  A doughnut hides shares under 3%, because they do not fit on the ring. A chart with a
   value on every point drops the value axis and its grid. In a deck the unit
   moves into a caption above the chart. Every label flag is written,
   because LibreOffice reads a missing flag as on.

@@ -92,6 +92,17 @@ function remapQualified(ref: string, own: string, target: string, map: Remap, re
   return `${sheetPart === undefined ? "" : `${sheetPart}!`}${mapRangeToken(body, map)}`;
 }
 
+/** Row heights follow the row's filled cells: a header row can move away from empty cells beside it. */
+function remapRows(sheet: SheetSpec, map: Remap): NonNullable<SheetSpec["rows"]> {
+  const cells = rowsOf(sheet);
+  return sheet.rows!.map((r) => {
+    const cell = cells.get(r.row - 1)?.find(filled);
+    const to = map({ row: r.row - 1, col: cell ? parseCellRef(cell.ref)!.col : 0 }).row;
+    if (to < 0 || to >= 1_048_576) throw new Unsafe(`row ${r.row}`);
+    return { ...r, row: to + 1 };
+  });
+}
+
 /**
  * Moves cells on sheet `target` by `map` and rewrites every reference to them
  * in the workbook. Returns null (nothing changed) when a reference cannot be
@@ -122,6 +133,7 @@ export function remapSheet(spec: WorkbookSpec, target: string, map: Remap, renam
           return { ...t, at: moved, rows: t.rows.map((r) => r.map((c) => (c && typeof c === "object" ? { formula: f(c.formula) } : c))) };
         });
       }
+      if (here && sheet.rows) next.rows = remapRows(sheet, map);
       if (sheet.merges) next.merges = sheet.merges.map(q);
       if (sheet.conditionalFormats) {
         next.conditionalFormats = sheet.conditionalFormats.map((cf) => ({
@@ -421,9 +433,10 @@ export function mergeInputSheets(spec: WorkbookSpec): WorkbookSpec {
     if (!shifted) continue;
     const merged = remapSheet(shifted, sheet.name, (a) => ({ row: a.row - first, col: a.col }), main.name);
     if (!merged) continue;
-    const moved = merged.sheets[si].cells;
+    const moved = merged.sheets[si];
+    const rows = [...(moved.rows ?? []).filter((r) => r.row >= 1 && r.row <= h), ...(merged.sheets[mi].rows ?? [])];
     const sheets = merged.sheets
-      .map((s, i) => (i === mi ? { ...s, cells: [...moved, ...s.cells] } : s))
+      .map((s, i) => (i === mi ? { ...s, cells: [...moved.cells, ...s.cells], ...(rows.length ? { rows } : {}) } : s))
       .filter((_, i) => i !== si);
     return mergeInputSheets({ ...merged, sheets });
   }

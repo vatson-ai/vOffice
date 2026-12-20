@@ -148,15 +148,58 @@ export function textOn(bg: string, light = "FFFFFF", dark = "111827"): string {
   return contrastRatio(light, bg) >= contrastRatio(dark, bg) ? light : dark;
 }
 
-/** Series colours: the two accents first, then blends that stay distinct from them. */
-export function chartPalette(colors: { ink: string; paper: string; accent: string; accent2: string; muted: string }, n: number): string[] {
-  const base = [
-    colors.accent,
-    colors.accent2,
-    mix(colors.accent, colors.ink, 0.45),
-    mix(colors.accent2, colors.paper, 0.45),
-    colors.muted,
-    mix(colors.accent, colors.paper, 0.55),
+/** A colour in OKLab, where equal distances look about equally different. */
+function oklab(hex: string): [number, number, number] {
+  const [r, g, b] = toRgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
-  return Array.from({ length: n }, (_, i) => base[i % base.length]);
+}
+
+function colourDistance(a: string, b: string): number {
+  const y = oklab(b);
+  return Math.hypot(...oklab(a).map((v, i) => v - y[i]));
+}
+
+/** Two chart colours at least this far apart are told apart in a legend; under the second number they look the same. */
+const CLEARLY_APART = 0.12;
+const LOOKS_THE_SAME = 0.02;
+const BLEND_STEPS = [0.2, 0.35, 0.5, 0.65] as const;
+
+/**
+ * Series colours: the two accents first, then blends of the theme colours. A
+ * blend too close to a colour already taken gives way to the blend that is
+ * farthest from all of them. A longer list starts with the shorter one, and
+ * colours repeat only when the theme has no further distinct blend.
+ */
+export function chartPalette(colors: { ink: string; paper: string; accent: string; accent2: string; muted: string }, n: number): string[] {
+  const { ink, paper, accent, accent2, muted } = colors;
+  const lightAccent = mix(accent, paper, 0.45);
+  const preferred = [
+    [mix(accent, ink, 0.45), lightAccent],
+    [mix(accent2, paper, 0.45), lightAccent],
+    [muted, lightAccent],
+    [mix(accent, paper, 0.55), lightAccent],
+  ];
+  const pool = [accent, accent2, muted]
+    .flatMap((base) => [paper, ink].flatMap((end) => BLEND_STEPS.map((t) => mix(base, end, t))))
+    .filter((colour) => contrastRatio(colour, paper) >= 2);
+  const taken = [accent, accent2];
+  const gap = (colour: string) => Math.min(...taken.map((other) => colourDistance(other, colour)));
+  while (taken.length < n) {
+    const next = preferred[taken.length - 2]?.find((colour) => gap(colour) >= CLEARLY_APART)
+      ?? pool.reduce((best, colour) => (gap(colour) > gap(best) ? colour : best), muted);
+    if (gap(next) < LOOKS_THE_SAME) break;
+    taken.push(next);
+  }
+  const distinct = [...new Set(taken)];
+  return Array.from({ length: n }, (_, i) => taken[i] ?? distinct[(i - taken.length) % distinct.length]);
 }

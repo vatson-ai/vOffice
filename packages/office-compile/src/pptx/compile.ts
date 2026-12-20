@@ -15,11 +15,13 @@ import {
   textHeight,
   textOn,
   textWidth,
+  wrappedLines,
 } from "./layout";
 import { cardsSlide, decisionSlide, marker } from "./cards";
 import { ICON_PATHS } from "./icons";
 import { finishMetadata, type Provenance } from "../metadata";
-import { postProcessDeck } from "./post-pass";
+import { LEVEL_LABELS_DEG, postProcessDeck } from "./post-pass";
+import { LEGEND_PT, roundChartBox, VALUE_LABEL_PT } from "./round-chart";
 
 // DeckSpec -> .pptx with pptxgenjs. The model chose slide kinds and words; every
 // position, size and colour is decided here from one grid (`geometry`), one size
@@ -699,28 +701,43 @@ export function barAxisMin(values: readonly (number | null)[]): 0 | undefined {
   return values.some((v) => v !== null && Number.isFinite(v) && v < 0) ? undefined : 0;
 }
 
-const CHART_TYPE = { column: "bar", bar: "bar", line: "line", area: "area", pie: "pie", doughnut: "doughnut" } as const;
-
-/** Legend text size on deck charts, in points. */
-const LEGEND_PT = 14;
-/** Legend swatch, its spacing and padding beside the longest label. */
-const LEGEND_KEY_IN = 0.45;
-/** Space kept between the pie and its legend, and round the pair. */
-const PIE_LEGEND_GAP_IN = 0.3;
+/** Widest column and thickest horizontal bar, in inches. */
+const MAX_COLUMN_IN = 1.6;
+const MAX_BAR_IN = 0.8;
+/** The widest gap the chart format allows, in percent of a bar. */
+const MAX_GAP_PCT = 500;
 
 /**
- * Frame for a pie or doughnut with its legend on the right. A round plot keeps
- * its aspect, and Office and LibreOffice centre it in what the legend leaves
- * while pinning the legend to the frame's right edge, so a full-width frame
- * drew the legend about 3 in from the pie (office-render `detachedPieLegends`).
- * The frame is cut to the pie (its height) plus the legend's measured width and
- * centred in the body, so pie and key read as one figure.
+ * Gap between the bars of one category and the next, in percent of a bar:
+ * `base`, or more when few categories would turn the bars into slabs.
+ * `lengthIn` is the length of the category axis, `sideBySide` the number of
+ * bars in one category (1 for a stack).
  */
-export function roundChartBox(box: { x: number; y: number; w: number; h: number }, categories: readonly string[]) {
-  const legendW = Math.max(0, ...categories.map((cat) => textWidth(cat, LEGEND_PT))) + LEGEND_KEY_IN;
-  const w = Math.min(box.w, box.h + PIE_LEGEND_GAP_IN * 3 + legendW);
-  return { ...box, x: box.x + (box.w - w) / 2, w };
+function barGapPct(base: number, lengthIn: number, categories: number, sideBySide: number, maxIn: number): number {
+  return Math.min(MAX_GAP_PCT, Math.max(base, Math.ceil((lengthIn / categories / maxIn - sideBySide) * 100)));
 }
+
+const CATEGORY_LABEL_PT = 13;
+const CATEGORY_LABEL_LADDER = [CATEGORY_LABEL_PT, 12, 11] as const;
+const CATEGORY_LABEL_MAX_LINES = 4;
+/** Width a value axis with its labels and title takes from the plot, in inches. */
+const VALUE_AXIS_IN = 0.75;
+
+/**
+ * Category labels under a chart. A name too long for one line makes PowerPoint
+ * and LibreOffice tilt every label, which can take half of the plot. Names that
+ * fit in a few level lines are kept level; others are left to the program.
+ */
+function categoryLabels(categories: readonly string[], plotWidthIn: number): { catAxisLabelFontSize: number; catAxisLabelRotate?: number } {
+  const slot = (plotWidthIn / categories.length) * 0.92;
+  const lines = (pt: number) => Math.max(...categories.map((name) => wrappedLines(name, slot, pt)));
+  if (lines(CATEGORY_LABEL_PT) <= 1) return { catAxisLabelFontSize: CATEGORY_LABEL_PT };
+  const words = categories.flatMap((name) => name.split(/\s+/));
+  const pt = CATEGORY_LABEL_LADDER.find((size) => lines(size) <= CATEGORY_LABEL_MAX_LINES && words.every((word) => textWidth(word, size) <= slot));
+  return pt ? { catAxisLabelFontSize: pt, catAxisLabelRotate: LEVEL_LABELS_DEG } : { catAxisLabelFontSize: CATEGORY_LABEL_PT };
+}
+
+const CHART_TYPE = { column: "bar", bar: "bar", line: "line", area: "area", pie: "pie", doughnut: "doughnut" } as const;
 
 function chartSlide(ctx: Ctx, slide: Extract<SlideSpec, { kind: "chart" }>, path: string): Slide {
   const { g, c } = ctx;
@@ -852,7 +869,7 @@ function addChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: number; y:
         : {}),
       barDir: "col",
       barGrouping: "stacked",
-      barGapWidthPct: 50,
+      barGapWidthPct: barGapPct(50, box.w - VALUE_AXIS_IN, labels.length, 1, MAX_COLUMN_IN),
       chartColors: [ctx.c.paper, mix(ctx.c.ink, ctx.c.paper, 0.35), "2E7D32", "C62828"],
       showLegend: true,
       legendPos: "b",
@@ -862,7 +879,7 @@ function addChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: number; y:
       catAxisLabelFontFace: ctx.bodyFont,
     catAxisMajorTickMark: "none" as const,
     valAxisMajorTickMark: "none" as const,
-      catAxisLabelFontSize: 13,
+      ...categoryLabels(labels, box.w - VALUE_AXIS_IN),
       catAxisLabelColor: axisColor,
       valAxisLabelFontFace: ctx.bodyFont,
       valAxisLabelFontSize: 12,
@@ -895,12 +912,13 @@ function addChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: number; y:
   const groups = (["column", "line"] as const).flatMap((type) =>
     [false, true].map((secondary) => ({ type, secondary, series: chart.series.map((se, i) => ({ se, i })).filter(({ se }) => typeOf(se) === type && Boolean(se.secondaryAxis) === secondary) })),
   ).filter((g) => g.series.length);
+  const plotW = box.w - VALUE_AXIS_IN * (anySecondary ? 2 : 1);
   const types = groups.map((grp) => ({
     type: grp.type === "line" ? pptx.ChartType.line : pptx.ChartType.bar,
     data: grp.series.map(({ se }) => ({ name: se.name, labels: chart.categories, values: se.values })),
     options: {
       chartColors: grp.series.map(({ i }) => palette[i]!),
-      ...(grp.type === "column" ? { barDir: "col", barGrouping: chart.stacked ? "stacked" : "clustered", barGapWidthPct: 60 } : { lineSize: 2.5, lineDataSymbol: "circle", lineDataSymbolSize: 7 }),
+      ...(grp.type === "column" ? { barDir: "col", barGrouping: chart.stacked ? "stacked" : "clustered", barGapWidthPct: barGapPct(60, plotW, chart.categories.length, chart.stacked ? 1 : grp.series.length, MAX_COLUMN_IN) } : { lineSize: 2.5, lineDataSymbol: "circle", lineDataSymbolSize: 7 }),
       ...(grp.secondary ? { secondaryValAxis: true, secondaryCatAxis: true } : {}),
     },
   }));
@@ -929,7 +947,7 @@ function addChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: number; y:
     catAxisLabelFontFace: ctx.bodyFont,
     catAxisMajorTickMark: "none" as const,
     valAxisMajorTickMark: "none" as const,
-    catAxisLabelFontSize: 13,
+    ...categoryLabels(chart.categories, plotW),
     catAxisLabelColor: axisColor,
     catGridLine: { style: "none" },
     valAxes: anySecondary ? [{ ...valAxis(chart.unit ?? "") }, { ...valAxis(secondaryName, secondaryFmt), valGridLine: { style: "none" } }] : [valAxis(chart.unit ?? "")],
@@ -1002,7 +1020,7 @@ function addPlainChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: numbe
     legendFontSize: LEGEND_PT,
     legendColor: c.ink,
     dataLabelFontFace: ctx.bodyFont,
-    dataLabelFontSize: 14,
+    dataLabelFontSize: VALUE_LABEL_PT,
     dataLabelColor: round ? textOn(c.accent) : c.ink,
     dataLabelFormatCode: numFmt,
     lang: ctx.lang,
@@ -1023,11 +1041,14 @@ function addPlainChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: numbe
     return;
   }
 
+  const horizontal = chart.type === "bar";
+  const plotW = box.w - (showValues ? 0 : VALUE_AXIS_IN);
   const axes = {
     catAxisLabelFontFace: ctx.bodyFont,
     catAxisMajorTickMark: "none" as const,
     valAxisMajorTickMark: "none" as const,
-    catAxisLabelFontSize: 13,
+    // The post-pass turns the category axis of a bar chart top-down, where "low" would put the value axis labels at the top.
+    ...(horizontal ? { catAxisLabelFontSize: CATEGORY_LABEL_PT, catAxisLabelPos: "low" as const, valAxisLabelPos: "nextTo" as const } : categoryLabels(chart.categories, plotW)),
     catAxisLabelColor: axisColor,
     catAxisLineShow: true,
     catAxisLineColor: mix(c.ink, c.paper, 0.7),
@@ -1062,9 +1083,9 @@ function addPlainChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: numbe
     ...common,
     ...axes,
     valAxisMinVal: barAxisMin(series.flatMap((se) => se.values)),
-    barDir: chart.type === "bar" ? "bar" : "col",
+    barDir: horizontal ? "bar" : "col",
     barGrouping: chart.stacked === "percent" ? "percentStacked" : chart.stacked ? "stacked" : "clustered",
-    barGapWidthPct: series.length > 1 ? 60 : 80,
+    barGapWidthPct: barGapPct(series.length > 1 ? 60 : 80, horizontal ? box.h : plotW, chart.categories.length, chart.stacked ? 1 : series.length, horizontal ? MAX_BAR_IN : MAX_COLUMN_IN),
     dataLabelPosition: chart.stacked ? "ctr" : "outEnd",
     ...(chart.stacked === "percent" ? { valAxisLabelFormatCode: "0%", valAxisMaxVal: 1 } : {}),
   });
