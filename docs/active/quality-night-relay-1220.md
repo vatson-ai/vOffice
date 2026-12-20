@@ -14,7 +14,9 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: eleven of twenty-one changes are for Excel, three for Word and seven for PowerPoint. Deck items are now first in the backlog.
+- **CodeQL is red on pull request 63, so do not merge yet.** It reports 9 new alerts rated high: 8 slow regular expressions in `round-chart.ts` and `stack-labels.ts`, and 1 in a test helper. It was already red on every ledger push we checked, back to `04cc9e1`, and this file did not say so. The check is not on the required list of `main`, so GitHub may let you merge. The fix is the first item in the backlog. The other checks on the pull request are green.
+- `main` has one new commit, `f16d578` (README cover and logo, #64). It merges without conflicts, but `main` asks for an up-to-date branch before a merge.
+- The work is on the mission, but narrow so far: eleven of twenty-one changes are for Excel, three for Word and seven for PowerPoint. The CodeQL fix comes next, then edit safety in Excel and Word.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
@@ -32,21 +34,24 @@
 
 ## Health
 
-2026-12-20 at `04cc9e1`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). All green:
+2026-12-20 at `b475a51`, all five run one at a time on Node 26.8.1 (the repository asks for Node 24). Local gates are green. **CodeQL on the pull request is red**, see the P0 item.
 
 | Gate | Result |
 |---|---|
 | `pnpm verify` | exit 0. Every test passes, 1 skipped in eve-office. No test was skipped or removed on this branch. |
 | `pnpm scorecard` | exit 0. 9/9 briefs pass, none worse than the baseline. |
-| `pnpm validate:ooxml --tests` | exit 0. 0 errors and 5 warnings in 1023 files. The warnings are sheets named "History" from the random fuzz tests, see the standing rules. They are not from this branch. |
+| `pnpm validate:ooxml --tests` | exit 0. 0 errors and 2 warnings in 1637 files. Both warnings are the known "History" sheet names, see the standing rules. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
+| Checks on pull request 63 | CodeQL fails with 9 new alerts. The other 10 pass, with Node 22 and 24 among them. |
 
 Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0.
 
 ## Standing rules
 
 - Findings come from running the thing, not from reading the source.
+- Green local gates do not cover CodeQL. At the start of an iteration run `gh pr checks 63` and fix what the last push broke.
+- Do not search chart XML with a lazy pattern such as `<c:ser>[\s\S]*?</c:ser>`. CodeQL rates it as a slow regular expression.
 - Commit before you exit. An uncommitted change does not survive the iteration.
 - `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` apply. This repository is public: no private documents, secrets, names of private projects or paths from a machine in any file or commit.
 - Run tests of the packages that use the changed package, `eve-office` included.
@@ -73,24 +78,17 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [x] R13. Deck chart and number proportions. Rendered 16 slides in both aspect ratios; bar widths and tilted names are fixed, and the other faults seen are the next three items.
-- [x] Deck chart colours that can be told apart, with readable shares on pie and doughnut slices.
-- [x] Value labels inside waterfall and stacked bars that suit the colour of their bar.
-- [x] Shares of thin pie and doughnut slices: none missing, none over each other.
-- [x] Thin neighbours in a stacked deck chart hide each other's label, and a zero prints a "0" on a small box.
-- [x] Horizontal bar charts on slides read from top to bottom, with category names clear of bars under zero.
-- [x] The one "0" of an all-zero category in a stack stands clear of the axis line and the category name.
-- [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
+- [ ] **P0. Make CodeQL green on pull request 63.** 8 alerts `js/polynomial-redos`: `pptx/round-chart.ts` lines 128, 131 and 142, and `pptx/stack-labels.ts` lines 134, 138, 141, 155 and 158. 1 alert `js/incomplete-multi-character-sanitization`: `__tests__/sheet-notes.test.ts` line 37. Find the parts of the XML without patterns that backtrack, and keep the saved charts the same. Do not dismiss alerts or change the CodeQL setup. Only the next CodeQL run on the pull request proves the fix.
 - [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
-- [ ] Excel charts may have near-twin greys: `SERIES_COLORS` in `xlsx/compile.ts` has 7A8FA6 and 9CA3AF as series 3 and 4. Seen in the code, not in a render. `chartPalette` in `pptx/layout.ts` has the rule.
-- [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
-- [ ] Excel bar charts with values under zero may print their category names over the bars, as slides did before `1753fd8`. Not reproduced yet. Check `tickLblPos` of the category axis, and look at columns too.
+- [ ] A Word field that spans paragraphs, such as a table of contents, may be cut in half when one of its first or last paragraphs is deleted without `track`. Not reproduced yet.
 - [ ] Excel saves the series of a side-by-side bar chart in reverse order (`legendInSeriesOrder` in `xlsx/post-pass.ts`). Check that chart edits and `office-read` still match each series to the right name and colour. Not reproduced yet.
+- [ ] Excel charts may have two faults that slides had. Render columns and bars, with values under zero, before you change anything. (a) Near-twin greys: `SERIES_COLORS` in `xlsx/compile.ts` has 7A8FA6 and 9CA3AF as series 3 and 4; `chartPalette` in `pptx/layout.ts` has the rule. (b) Category names printed over bars under zero, as before `1753fd8`: check `tickLblPos` of the category axis. Neither is reproduced yet.
+- [ ] A row with a long wrapped remark shows its short cells at the bottom edge. Seen: "Late supply" and "Operations" sit beside the last of six remark lines. Try top alignment for the whole row when no cell sets its own. Titles of 13 pt and more still run on one line past the page.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
-- [ ] R15. Native charts with several series, negative values and long categories keep their values, units and labels.
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
-- [ ] A row with a long wrapped remark shows its short cells at the bottom edge. Seen: "Late supply" and "Operations" sit beside the last of six remark lines. Try top alignment for the whole row when no cell sets its own. Titles of 13 pt and more still run on one line past the page.
+- [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
+- [ ] R15. Native charts with several series, negative values and long categories keep their values, units and labels.
 - [ ] Issue 33, third part. Add files saved by LibreOffice to the suite, and the deck ops and row ops in the same before and after comparison. A one-off probe of 17 LibreOffice copies (first text replaced, or A1 set to italic) found nothing wrong.
 - [ ] Row heights in the Excel playbook and skills. No guide tells an agent that `rows` exists or when to use it (a taller header, room for remarks). Add one short line and check it in an example render.
 - [ ] R37. Compare saved chart categories and series bindings with the requested rows and columns. Seed a one-month shift.
@@ -107,20 +105,19 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 ## Iteration log
 
-The last five. Older ones are one line each under "Landed"; their full entries are in this file at `a2d2830`.
+The last five. Older ones are one line each under "Landed". The full entries of these five are in this file at `b475a51`.
 
-- 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar. Finished from an iteration that a usage limit cut off. Test first: 19 of 20 new tests failed (the last guards side-by-side columns). Rendered 8 slides before and 9 after: "420" on dark blue and "20" on black could not be read, and now can. A label larger than its bar sits on a box in the bar's colour, so "-8" under a thin red step reads as part of it. Thin neighbours still collide, see the backlog.
-  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 430 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1358 files, and 0 in the rendered deck. Not checked in PowerPoint itself.
-- 9572bfd Every thin pie and doughnut slice shows its share. Test first: 10 of 12 new tests failed (the others guard wide slices). Rendered 10 slides before, and 14 in 16:9 and 14 in 4:3 after: in a pie of 60, 30, 5, 2, 2 and 1 two shares were white on white, and in a doughnut three were printed over each other; now each stands outside on a box in its slice colour, in order and apart. Charts whose shares fit keep their size.
-  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 442 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1457 files, and 0 in the rendered decks. An older colour test now reads the text colour, because the box colour comes first in the file. Not checked in PowerPoint itself.
-- 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none. Test first: 8 of 8 new tests failed. Rendered 9 slides before, and 15 in 16:9 and 6 in 4:3 after: on a column of 400, 6 and 5 only the "5" could be read, and a column with two zeros had two "0" boxes. Now up to four thin values in a row read in order, in columns, bars, 100% stacks and under zero. Waterfalls look the same.
-  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 450 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors, 0 warnings in 1559 files, and 0 in the rendered decks. Not checked in PowerPoint itself. Positions come from an estimate of the plot size, so gaps vary a little.
-- 1753fd8 Horizontal bar charts on slides read from top to bottom. Test first: 4 of 6 new tests failed (the others guard columns and the series order). Rendered 12 slides in 16:9 before and after, and 12 in 4:3 after: "North", first in the spec, was the lowest bar and is now the top one, with Revenue above Plan; the value axis stays at the bottom. Grey names printed on dark bars under zero now stand at the left edge.
-  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 456 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1596 files and the known "History" warning; 0 in the rendered decks. Not checked in PowerPoint itself. The legend of side-by-side bars is still reversed in LibreOffice.
-- 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line. Test first: 3 of 3 new tests failed. Rendered 12 slides in 16:9 before and after and 12 in 4:3: in a bar chart "0.0M" covered the end of "East", now both can be read. The first try put the "0" back on the line when all bars are under zero, because LibreOffice starts it above the line there; a longer shift cures that (seen in 16:9). The 15 slides with thin labels show no new faults. One older test now checks that a zero is hidden by its format, because the shown zero has its own label entry too.
-  Gates: `pnpm verify`, `check:repo`, docs `generate:check` exit 0 (office-compile 459 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1643 files and the known "History" warnings; 0 in the rendered deck. Not checked in PowerPoint itself.
+For each of them `pnpm verify`, `check:repo` and the docs `generate:check` exit 0, the scorecard is 9/9 with none worse, and `validate:ooxml --tests` has 0 errors. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in PowerPoint itself. CodeQL was not looked at.
+
+- 3f5bc4a Value labels inside stacked and waterfall deck bars are white or dark to suit their bar. 8 slides rendered before, 9 after. A label larger than its bar sits on a box in the bar's colour.
+- 9572bfd Every thin pie and doughnut slice shows its share, outside on a box in its slice colour. 10 slides rendered before, 28 after in both aspect ratios. Charts whose shares fit keep their size.
+- 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none. 9 slides rendered before, 21 after. Positions come from an estimate of the plot size, so gaps vary a little.
+- 1753fd8 Horizontal bar charts on slides read from top to bottom, and names stand clear of bars under zero. 12 slides rendered before, 24 after. The legend of side-by-side bars is still reversed in LibreOffice.
+- 818f63c The "0" of an all-zero category in a stacked deck chart stands beside the axis line. 12 slides rendered before, 24 after. The case with all bars under zero was seen in 16:9 only.
 
 ## Landed
+
+The five commits in the log above have landed too.
 
 - 8fe0882 Excel chart placement on real row heights and column widths (R11, first part).
 - ee0f691 Excel row heights (R10), which completes R11.
@@ -138,8 +135,3 @@ The last five. Older ones are one line each under "Landed"; their full entries a
 - 7a76e07 Word edits treat short fields like any other field.
 - c24e8f3 Deck charts keep slim bars and level category names (R13).
 - aa0be00 Deck chart colours that can be told apart, with readable shares on slices.
-- 3f5bc4a Deck value labels that can be read inside stacked and waterfall bars.
-- 9572bfd Deck pies and doughnuts show the share of every thin slice.
-- 862ee3c Labels of thin neighbours in stacked deck charts stand apart, and zeros have none.
-- 1753fd8 Deck bar charts read from top to bottom, with names clear of bars under zero.
-- 818f63c The zero of an empty category in a stacked deck chart stands clear of the axis line.
