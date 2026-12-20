@@ -54,7 +54,7 @@ async function saved(spec: WorkbookSpec) {
     // First and last row number the chart touches.
     return { first: row(m[1]!) + 1, last: row(m[2]!) + (off > 0 ? 1 : 0) };
   });
-  return { find, charts, merges: [...sheet.matchAll(/<mergeCell ref="([^"]+)"/g)].map((m) => m[1]) };
+  return { find, charts, onePage: /<pageSetup\b/.test(sheet) && !/fitToHeight="0"/.test(sheet), merges: [...sheet.matchAll(/<mergeCell ref="([^"]+)"/g)].map((m) => m[1]) };
 }
 
 describe("sheet notes and charts", () => {
@@ -130,6 +130,38 @@ describe("sheet notes and charts", () => {
     it("stops at a chart that is closer than the page edge", async () => {
       const { merges } = await saved(parse({ notes: [longer], charts: [chart("H1")] }));
       expect(merges).toEqual(["A9:G9"]);
+    });
+  });
+
+  describe("notes at the end of a full page", () => {
+    // Letter holds 45 default rows between the margins.
+    const rows = (n: number) => ({ ...table, rows: Array.from({ length: n }, (_, i) => [`Item ${i + 1}`, 100 + i, 90 + i]) });
+    const short = ["Source: sales ledger.", "Units are counted at dispatch.", "Returns are not included."];
+    const onePage = async (sheet: object) => (await saved(parse(sheet))).onePage;
+
+    it("fits the sheet onto one page when only its notes would go to the next", async () => {
+      expect(await onePage({ tables: [rows(43)] })).toBe(false);
+      expect(await onePage({ tables: [rows(43)], notes: short })).toBe(true);
+    });
+
+    it("leaves a sheet alone when its notes still fit on the page", async () => {
+      expect(await onePage({ tables: [rows(38)], notes: short })).toBe(false);
+    });
+
+    it("counts every line of a wrapped note", async () => {
+      const text = `${long} ${long} ${long} ${long}`.slice(0, 300);
+      expect(await onePage({ tables: [rows(42)], notes: ["Short note."] })).toBe(false);
+      expect(await onePage({ tables: [rows(42)], notes: [text] })).toBe(true);
+    });
+
+    it("counts the room notes make above a chart below them", async () => {
+      const sheet = { tables: [rows(26)], charts: [chart("A29", { heightRows: 16 })] };
+      expect(await onePage(sheet)).toBe(false);
+      expect(await onePage({ ...sheet, notes: short })).toBe(true);
+    });
+
+    it("does not squeeze a sheet that needs two pages anyway", async () => {
+      expect(await onePage({ tables: [rows(70)], notes: short })).toBe(false);
     });
   });
 });

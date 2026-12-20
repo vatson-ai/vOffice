@@ -126,7 +126,9 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   }
   // A sheet laid out as a report (a table or a row of headers) reads cleaner without the cell grid.
   if (!(sheet.gridlines ?? !isReportSheet(sheet))) ws.setScreenGridlines(false);
-  const print = planPrintLayout(sheet, widths, ctx.spec.locale, sizes);
+  const noteShift = (sheet.notes?.length ?? 0) + 1;
+  const lastNote = notes.notes.at(-1);
+  const print = planPrintLayout(sheet, widths, ctx.spec.locale, sizes, lastNote && { last: lastNote.row, at: notes.at, shift: noteShift });
   ws.setPaperSize(print.paper);
   if (print.landscape) ws.setLandscape();
   if (print.fitPage) ws.setPrintFitToPages(1, 1);
@@ -210,8 +212,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     if (n.lines > 1 && n.endCol > 0) ws.mergeRange(n.row, 0, n.row, n.endCol, "", fmt);
     ws.writeStringWithFormat(n.row, 0, n.text, fmt);
   }
-  const shift = (sheet.notes?.length ?? 0) + 1;
-  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notes.at ? shift : 0));
+  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notes.at ? noteShift : 0));
 }
 
 /** A note line under the sheet's tables: small, italic, grey. */
