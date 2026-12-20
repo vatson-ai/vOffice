@@ -9,9 +9,11 @@ import {
   type SpecIssue,
   type StyleText,
   type TableSpec,
+  TYPE_SCALE,
   type WorkbookSpec,
 } from "@vatsonai/office-spec";
 import { reviewChartData } from "../xlsx/chart-data";
+import { placeCharts, sheetSizes } from "../xlsx/geometry";
 import type { ReviewFinding } from "./deck-review";
 
 // Machine half of the workbook look-and-fix loop. Findings are
@@ -268,7 +270,7 @@ export function reviewWorkbookSpec(spec: WorkbookSpec): ReviewFinding[] {
     const sp = `sheets[${si}]`;
     reviewCells(sheet, sp, styleOf, isRead, (formula) => linksToText(formula, sheet.name), warn);
     reviewTables(sheet, sp, warn);
-    reviewLayout(sheet, sp, warn);
+    reviewLayout(sheet, sp, placeCharts(sheet, sheetSizes(sheet, named, spec.font?.size ?? TYPE_SCALE.workbook.body)).map((p) => p.box), warn);
   });
   out.push(...reviewChartData(spec));
   return out;
@@ -349,7 +351,7 @@ function reviewTables(sheet: SheetSpec, sp: string, warn: Warn) {
   });
 }
 
-function reviewLayout(sheet: SheetSpec, sp: string, warn: Warn) {
+function reviewLayout(sheet: SheetSpec, sp: string, chartBoxes: readonly RangeAddress[], warn: Warn) {
   const tables = (sheet.tables ?? []).map((t, ti) => ({ path: `${sp}.tables[${ti}]`, t, range: tableRange(t) }));
 
   // W7: merges inside data, long tables without a frozen header.
@@ -381,9 +383,7 @@ function reviewLayout(sheet: SheetSpec, sp: string, warn: Warn) {
     if (!["pie", "doughnut"].includes(chart.type) && !chart.yAxis?.numFmt) {
       warn("W8", `${path}.yAxis`, "Chart value axis has no numFmt; set the format of the charted figures");
     }
-    const at = parseCellRef(chart.anchor);
-    if (!at) return;
-    const box = { start: at, end: { row: at.row + (chart.heightRows ?? 15) - 1, col: at.col + (chart.widthCols ?? 8) - 1 } };
+    const box = chartBoxes[ki]!;
     const under = occupied.filter((o) => rangesOverlap(o.range, box));
     const other = boxes.find((b) => rangesOverlap(b.range, box));
     if (under.length) {

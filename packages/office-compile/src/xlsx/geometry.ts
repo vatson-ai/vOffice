@@ -1,0 +1,179 @@
+import {
+  type CellStyle,
+  columnToIndex,
+  parseCellRef,
+  type RangeAddress,
+  rangesOverlap,
+  type SheetSpec,
+  type TableSpec,
+  type WorkbookChartSpec,
+} from "@vatsonai/office-spec";
+import { fitLabels } from "./label-fit";
+import { columnPx, DEFAULT_COL_PX, DEFAULT_ROW_PX } from "./print";
+import { fitHeader, headerRowHeight, isFigureColumn } from "./table-layout";
+import { estimateColumnWidths, tableDataWidth } from "./widths";
+
+// The sizes a sheet's columns and rows get in the file, and where its charts
+// land on them. The compiler and the review both use these, so a chart the
+// review calls clear of the data is clear of it in the file.
+
+export interface SheetSizes {
+  /** Column widths in character units (0-based column). */
+  widths: Map<number, number>;
+  /** Row heights in points, for rows that differ from the default (0-based row). */
+  heights: Map<number, number>;
+  /** Default row height in pixels. */
+  rowPx: number;
+  /** Lines each table's header needs. */
+  headerLines: Map<TableSpec, number>;
+  /** Cells (normalised ref) whose text wraps, with their line count. */
+  wrap: Map<string, number>;
+}
+
+/** Default row height in pixels for a font size: 17 px (12.75 pt) up to 10 pt, 20 px (15 pt) at 11 pt, as Excel sets them. */
+export function defaultRowPx(fontPt: number): number {
+  return fontPt <= 10 ? 17 : Math.ceil(fontPt * 1.8);
+}
+
+export function sheetSizes(sheet: SheetSpec, named: ReadonlyMap<string, CellStyle>, fontPt: number): SheetSizes {
+  const explicit = new Map<number, number>();
+  for (const c of sheet.columns ?? []) {
+    if (c.width !== undefined) explicit.set(columnToIndex(c.col.toUpperCase()), c.width);
+  }
+  for (const t of sheet.tables ?? []) {
+    const at = parseCellRef(t.at)!;
+    t.columns.forEach((col, i) => {
+      if (col.width !== undefined && !explicit.has(at.col + i)) explicit.set(at.col + i, col.width);
+    });
+    // A spec width over a table column is a floor: raised to its longest literal cell, so no text is cut.
+    t.columns.forEach((_, i) => {
+      const given = explicit.get(at.col + i);
+      if (given !== undefined) explicit.set(at.col + i, Math.max(given, tableDataWidth(t, i)));
+    });
+  }
+  const widths = new Map([...estimateColumnWidths(sheet, named), ...explicit]);
+  const heights = new Map<number, number>();
+
+  // A table header never clips: a narrow column wraps it (and grows to its longest word).
+  const headerLines = new Map<TableSpec, number>();
+  for (const t of sheet.tables ?? []) {
+    const at = parseCellRef(t.at)!;
+    let lines = 1;
+    t.columns.forEach((c, i) => {
+      const width = widths.get(at.col + i) ?? 8.43;
+      const fit = fitHeader(c.header, width, isFigureColumn(t, i));
+      if (fit.width > width) widths.set(at.col + i, fit.width);
+      lines = Math.max(lines, fit.lines);
+    });
+    headerLines.set(t, lines);
+    if (lines > 1) heights.set(at.row, headerRowHeight(lines, fontPt));
+  }
+
+  // A label outside tables with a filled cell to its right is not clipped: its column grows, or it wraps.
+  const labels = fitLabels(sheet, named, widths, fontPt);
+  for (const [col, width] of labels.widths) widths.set(col, width);
+  const labelRows = new Map<number, number>();
+  for (const [ref, lines] of labels.wrap) {
+    const row = parseCellRef(ref)!.row;
+    labelRows.set(row, Math.max(labelRows.get(row) ?? 1, lines));
+  }
+  for (const [row, lines] of labelRows) heights.set(row, headerRowHeight(lines, fontPt));
+
+  return { widths, heights, rowPx: defaultRowPx(fontPt), headerLines, wrap: labels.wrap };
+}
+
+export interface ChartSize {
+  width: number;
+  height: number;
+}
+
+/** Below this share of its standard width or height a chart is no longer made smaller to clear the cells beside it. */
+const MIN_CHART_FIT = 0.7;
+/** Rounding between points and pixels: a chart this far into a cell does not cover it. */
+const EDGE_PX = 2;
+
+const standardSize = (chart: WorkbookChartSpec): ChartSize => ({
+  width: (chart.widthCols ?? 8) * DEFAULT_COL_PX,
+  height: (chart.heightRows ?? 15) * DEFAULT_ROW_PX,
+});
+
+// A hidden column counts with its width: the writer places the chart's corner before columns are hidden.
+const colPx = (sizes: SheetSizes, col: number) => {
+  const width = sizes.widths.get(col);
+  return width === undefined ? DEFAULT_COL_PX : columnPx(width);
+};
+const rowPx = (sizes: SheetSizes, row: number) => {
+  const pt = sizes.heights.get(row);
+  return pt === undefined ? sizes.rowPx : Math.round((pt * 4) / 3);
+};
+
+function span(from: number, count: number, px: (i: number) => number): number {
+  let total = 0;
+  for (let i = from; i < from + count; i++) total += px(i);
+  return total;
+}
+
+/** The last row or column a length of `size` pixels reaches from the start of `from`. */
+function reach(from: number, size: number, px: (i: number) => number, limit: number): number {
+  let left = size - EDGE_PX;
+  let i = from;
+  while (i < limit && (left -= px(i)) > 0) i++;
+  return i;
+}
+
+function chartBox(chart: WorkbookChartSpec, size: ChartSize, sizes: SheetSizes): RangeAddress {
+  const start = parseCellRef(chart.anchor)!;
+  return {
+    start,
+    end: {
+      row: reach(start.row, size.height, (r) => rowPx(sizes, r), 1_048_575),
+      col: reach(start.col, size.width, (c) => colPx(sizes, c), 16_383),
+    },
+  };
+}
+
+/** The tables and filled cells of a sheet, hidden columns left out. */
+function contentRanges(sheet: SheetSpec): RangeAddress[] {
+  const hidden = new Set((sheet.columns ?? []).filter((c) => c.hidden).map((c) => columnToIndex(c.col.toUpperCase())));
+  const out: RangeAddress[] = [];
+  for (const t of sheet.tables ?? []) {
+    const start = parseCellRef(t.at)!;
+    const rows = Math.max(t.rows.length, 1) + (t.totalsRow ? 1 : 0);
+    out.push({ start, end: { row: start.row + rows, col: start.col + t.columns.length - 1 } });
+  }
+  for (const c of sheet.cells) {
+    const at = parseCellRef(c.ref)!;
+    if (!hidden.has(at.col) && (c.formula || (c.value !== undefined && c.value !== null && c.value !== ""))) out.push({ start: at, end: at });
+  }
+  return out;
+}
+
+/**
+ * Pixel size and covered cells of every chart of the sheet. `widthCols` and
+ * `heightRows` count standard 64 x 20 px cells. Where the sheet's own cells are
+ * smaller, that size can run over filled cells or another chart past the
+ * chart's columns and rows; the chart then ends at those columns or rows, unless
+ * that would make it too small (the review reports the overlap instead).
+ */
+export function placeCharts(sheet: SheetSpec, sizes: SheetSizes): { size: ChartSize; box: RangeAddress }[] {
+  const charts = sheet.charts ?? [];
+  if (!charts.length) return [];
+  const content = contentRanges(sheet);
+  const standard = charts.map((c) => chartBox(c, standardSize(c), sizes));
+  return charts.map((chart, i) => {
+    const full = standardSize(chart);
+    const at = standard[i]!.start;
+    const obstacles = [...content, ...standard.filter((_, k) => k !== i)];
+    const width = Math.min(full.width, span(at.col, chart.widthCols ?? 8, (c) => colPx(sizes, c)));
+    const height = Math.min(full.height, span(at.row, chart.heightRows ?? 15, (r) => rowPx(sizes, r)));
+    const options = [full, { ...full, height }, { ...full, width }, { width, height }].filter(
+      (s) => s.width >= full.width * MIN_CHART_FIT && s.height >= full.height * MIN_CHART_FIT,
+    );
+    const clear = options.find((s) => {
+      const box = chartBox(chart, s, sizes);
+      return !obstacles.some((o) => rangesOverlap(o, box));
+    });
+    const size = clear ?? full;
+    return { size, box: chartBox(chart, size, sizes) };
+  });
+}

@@ -22,26 +22,21 @@ import {
 } from "@vatsonai/office-spec";
 import * as X from "wasm-xlsxwriter";
 import { textWidth } from "../pptx/layout";
-import { fitLabels } from "./label-fit";
-import { estimateColumnWidths, tableDataWidth } from "./widths";
+import { type ChartSize, defaultRowPx, placeCharts, sheetSizes } from "./geometry";
 import { accountingFormat, isAmountFormat, percentDecimals, percentFormat } from "./number-formats";
 import { columnMoneyFormat, moneyStyle } from "./money";
 import { finishMetadata, type Provenance } from "../metadata";
 import { literalChartText, postProcessWorkbook } from "./post-pass";
-import { planPrintLayout } from "./print";
+import { DEFAULT_COL_PX, planPrintLayout } from "./print";
 import { FormatCache, resolveStyle, rgb } from "./styles";
 import { expandWaterfalls, WATERFALL_BASE } from "./waterfall";
 import { withWaitingNotes } from "./chart-data";
-import { fitHeader, headerRowHeight, isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
+import { isFigureColumn, isFigureFormat, needsLeadIndent, RIGHT_HEADER_INDENT } from "./table-layout";
 
 // WorkbookSpec -> .xlsx bytes. wasm-xlsxwriter (rust_xlsxwriter) writes cells,
 // formats, tables, merges, notes, names and native charts; a zip post-pass adds
 // what the binding lacks (tab colours, conditional formats, data validation,
 // hidden columns). Cached formula values are 0 here: `buildWorkbook` recalculates.
-
-/** Default engine column width / row height in pixels, used to size charts. */
-const COL_PX = 64;
-const ROW_PX = 20;
 
 const TOTAL_LABEL: Record<string, string> = {
   hu: "Összesen",
@@ -77,7 +72,7 @@ export async function compileWorkbook(written: WorkbookSpec, opts: CompileWorkbo
   const sheetByLower = new Map(spec.sheets.map((s) => [s.name.toLowerCase(), s.name]));
 
   // Empty cells and row heights follow the default format.
-  wb.setDefaultFormat(formats.get({}), defaultRowPx(spec.font!.size!), COL_PX);
+  wb.setDefaultFormat(formats.get({}), defaultRowPx(spec.font!.size!), DEFAULT_COL_PX);
   if (spec.title) {
     wb.setProperties(new X.DocProperties().setTitle(spec.title));
   }
@@ -91,11 +86,6 @@ export async function compileWorkbook(written: WorkbookSpec, opts: CompileWorkbo
     wb.defineName(n.name, `=${n.ref}`);
   }
   return finishMetadata(await postProcessWorkbook(wb.saveToBufferSync(), spec), opts.provenance);
-}
-
-/** Default row height in pixels for a font size: 17 px (12.75 pt) up to 10 pt, 20 px (15 pt) at 11 pt, as Excel sets them. */
-export function defaultRowPx(fontPt: number): number {
-  return fontPt <= 10 ? 17 : Math.ceil(fontPt * 1.8);
 }
 
 interface Ctx {
@@ -115,66 +105,14 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
   const accounting = ctx.spec.accounting !== false;
   formats.numFmt = (f) => percentFormat(accounting ? accountingFormat(f, ctx.spec.locale) : f, percent);
 
-  // Widths: explicit ones from the spec, estimated ones for every other used column.
-  const explicit = new Map<number, number>();
-  for (const c of sheet.columns ?? []) {
-    if (c.width !== undefined) explicit.set(columnToIndex(c.col.toUpperCase()), c.width);
-  }
-  for (const t of sheet.tables ?? []) {
-    const at = parseCellRef(t.at)!;
-    t.columns.forEach((col, i) => {
-      if (col.width !== undefined && !explicit.has(at.col + i)) explicit.set(at.col + i, col.width);
-    });
-    // A spec width over a table column is a floor: raised to its longest literal cell, so no text is cut.
-    t.columns.forEach((_, i) => {
-      const given = explicit.get(at.col + i);
-      if (given !== undefined) explicit.set(at.col + i, Math.max(given, tableDataWidth(t, i)));
-    });
-  }
-  const widths = new Map<number, number>();
-  for (const [col, width] of estimateColumnWidths(sheet, named)) {
-    if (!explicit.has(col)) {
-      ws.setColumnWidth(col, width);
-      widths.set(col, width);
-    }
-  }
-  for (const [col, width] of explicit) {
-    ws.setColumnWidth(col, width);
-    widths.set(col, width);
-  }
-  // A table header never clips: a narrow column wraps it (and grows to its longest word).
-  const headerLines = new Map<TableSpec, number>();
-  for (const t of sheet.tables ?? []) {
-    const at = parseCellRef(t.at)!;
-    let lines = 1;
-    t.columns.forEach((c, i) => {
-      const col = at.col + i;
-      const fit = fitHeader(c.header, widths.get(col) ?? 8.43, isFigureColumn(t, i));
-      if (fit.width > (widths.get(col) ?? 8.43)) {
-        ws.setColumnWidth(col, fit.width);
-        widths.set(col, fit.width);
-      }
-      lines = Math.max(lines, fit.lines);
-    });
-    headerLines.set(t, lines);
-    if (lines > 1) ws.setRowHeight(at.row, headerRowHeight(lines, ctx.spec.font?.size ?? 10));
-  }
-  // A label outside tables with a filled cell to its right is not clipped: its column grows, or it wraps.
-  const labels = fitLabels(sheet, named, widths, ctx.spec.font?.size ?? 10);
-  for (const [col, width] of labels.widths) {
-    ws.setColumnWidth(col, width);
-    widths.set(col, width);
-  }
-  const labelRows = new Map<number, number>();
-  for (const [ref, lines] of labels.wrap) {
-    const row = parseCellRef(ref)!.row;
-    labelRows.set(row, Math.max(labelRows.get(row) ?? 1, lines));
-  }
-  for (const [row, lines] of labelRows) ws.setRowHeight(row, headerRowHeight(lines, ctx.spec.font?.size ?? 10));
+  const sizes = sheetSizes(sheet, named, ctx.spec.font!.size!);
+  const { widths, headerLines } = sizes;
+  for (const [col, width] of widths) ws.setColumnWidth(col, width);
+  for (const [row, height] of sizes.heights) ws.setRowHeight(row, height);
   for (const c of sheet.columns ?? []) {
     // Hidden columns need a <col> element; the post-pass flags it hidden.
     const col = columnToIndex(c.col.toUpperCase());
-    if (c.hidden && !explicit.has(col)) ws.setColumnWidth(col, 8.43);
+    if (c.hidden && !widths.has(col)) ws.setColumnWidth(col, 8.43);
   }
 
   const freeze = sheet.freeze ?? defaultFreeze(sheet);
@@ -218,7 +156,7 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     const { row, col } = parseCellRef(cell.ref)!;
     let style = styleOf(cell);
     const placeholder = cell.placeholder === true || (typeof cell.value === "string" && hasPlaceholder(cell.value));
-    if (labels.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
+    if (sizes.wrap.has(cell.ref.replaceAll("$", "").toUpperCase())) style = { ...style, wrap: true };
     if (cell.role === "header" && !style.align) {
       // A header over a figure sits right like the figures under it (the first filled cell below, past blank rows).
       const below = firstFilledBelow(cellByRef, row, col);
@@ -269,7 +207,8 @@ function writeSheet(ws: X.Worksheet, sheet: SheetSpec, ctx: Ctx) {
     if (notesAt + k < 1_048_576) ws.writeStringWithFormat(notesAt + k, 0, text, formats.get(NOTE_STYLE));
   });
   const shift = (sheet.notes?.length ?? 0) + 1;
-  for (const chart of sheet.charts ?? []) insertChart(ws, sheet, chart, ctx, parseCellRef(chart.anchor)!.row >= notesAt ? shift : 0);
+  const placed = placeCharts(sheet, sizes);
+  (sheet.charts ?? []).forEach((chart, i) => insertChart(ws, sheet, chart, ctx, placed[i]!.size, parseCellRef(chart.anchor)!.row >= notesAt ? shift : 0));
 }
 
 /** A note line under the sheet's tables: small, italic, grey. */
@@ -662,7 +601,7 @@ function valueLabels(spec: WorkbookChartSpec, ownSheet: string, ctx: Ctx): X.Cha
   return label;
 }
 
-function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec, ctx: Ctx, rowShift = 0) {
+function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec, ctx: Ctx, size: ChartSize, rowShift: number) {
   const chart = new X.Chart(CHART_TYPE[spec.type][grouping(spec.stacked)]);
   const pie = spec.type === "pie" || spec.type === "doughnut";
   const mixable = !pie && spec.type !== "scatter" && spec.type !== "bar";
@@ -671,7 +610,7 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
   const other = otherType ? new X.Chart(CHART_TYPE[otherType][otherType === "line" ? 0 : grouping(spec.stacked)]) : undefined;
 
   if (spec.title) {
-    const pt = chartTitlePt(spec.title, ((spec.widthCols ?? 8) * COL_PX) / 96);
+    const pt = chartTitlePt(spec.title, size.width / 96);
     chart.title().setName(literalChartText(spec.title)).setFont(new X.ChartFont().unsetBold().setSize(pt).setColor(rgb(PALETTE.ink)));
   }
   const labels = valueLabels(spec, sheet.name, ctx);
@@ -725,8 +664,8 @@ function insertChart(ws: X.Worksheet, sheet: SheetSpec, spec: WorkbookChartSpec,
   if (legend === "none") chart.legend().setHidden();
   else chart.legend().setPosition(LEGEND[legend]);
 
-  chart.setWidth((spec.widthCols ?? 8) * COL_PX);
-  chart.setHeight((spec.heightRows ?? 15) * ROW_PX);
+  chart.setWidth(size.width);
+  chart.setHeight(size.height);
   const at = parseCellRef(spec.anchor)!;
   ws.insertChart(at.row + rowShift, at.col, chart);
 }

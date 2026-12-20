@@ -11,7 +11,8 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { compileDeck, compileDocument, compileWorkbook } from "../src";
 import { defaultShowValues } from "../src/pptx/compile";
-import { defaultFreeze, defaultRowPx, isReportSheet } from "../src/xlsx/compile";
+import { defaultFreeze, isReportSheet } from "../src/xlsx/compile";
+import { defaultRowPx } from "../src/xlsx/geometry";
 import { styleChart } from "../src/xlsx/post-pass";
 
 // The default look, second pass (2026-11-28): Calibri everywhere (Carlito in
