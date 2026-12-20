@@ -194,6 +194,12 @@ export function clearAuthor(xml: string): string {
 }
 
 /**
+ * The compiler asks for level category labels with a full turn: pptxgenjs drops
+ * a rotation of 0, and without one the program is free to tilt the labels.
+ */
+export const LEVEL_LABELS_DEG = 360;
+
+/**
  * Chart parts: pptxgenjs writes no `<c:lang>` and turns `roundedCorners` on (a
  * rounded frame around the chart in PowerPoint). Schema order is date1904, lang,
  * roundedCorners. Every typeface the compiler asks for is the body font, but the
@@ -203,6 +209,7 @@ export function clearAuthor(xml: string): string {
  */
 export function fixChart(xml: string, lang: string, bodyFont: string): string {
   let out = chartSchema(stampLang(xml, lang))
+    .replaceAll(`<a:bodyPr rot="${LEVEL_LABELS_DEG * 60_000}"/>`, '<a:bodyPr rot="0" vert="horz"/>')
     .replace(/<c:roundedCorners val="1"\/>/, '<c:roundedCorners val="0"/>')
     .replace(/(<a:(?:latin|ea|cs)\b[^>]*\btypeface=)"Arial"/g, `$1"${escapeAttr(bodyFont)}"`);
   if (/<c:lang\b[^>]*\/>/.test(out)) {
