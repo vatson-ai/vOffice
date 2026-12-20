@@ -14,8 +14,9 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: all seven changes are for Excel, and the last ones are all about sheet notes and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
+- The work is on the mission, but narrow so far: all eight changes are for Excel, and the last ones are all about long text and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
+- A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
 
 ## Health
@@ -48,7 +49,8 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] A long text cell shrinks the print like a long note did. Seen: a 280-character text alone in A1 over a two-column table prints the sheet at about 38 %. Decide between a wrap over the page width, as `placeNotes` does, and a review finding. Keep titles and the cell's own style as they are.
+- [x] A long text cell shrinks the print like a long note did. Done in 5a7a7a6.
+- [ ] A table whose name looks like a cell reference vanishes without a word. Seen: names "Q1" and "FY2026" pass `parseWorkbookSpec` with no issue, and the saved file has no `xl/tables` part; "Sales" has one. The header row renders blank. Defined names already get an error for this in `check-workbook.ts` (near line 81); tables need the same check. Also look for other table names the engine drops, and at why `addTable` fails silently.
 - [ ] Issue 33. Round-trip suite, first part: for a small set of .docx, .xlsx and .pptx files an empty plan changes no bytes and a targeted edit changes only its target. Use files made in this repository. Fix what it finds in separate items.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
@@ -63,6 +65,7 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - [ ] R35. Seed a clipped caption whose repaired position covers another object. Report when a person must choose.
 - [ ] R21, R22. All three format playbooks load on demand from the packed eve extension.
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
+- [ ] A row with a long wrapped remark shows its short cells at the bottom edge. Seen: "Late supply" and "Operations" sit beside the last of six remark lines. Try top alignment for the whole row when no cell sets its own. Titles of 13 pt and more still run on one line past the page.
 - [ ] R38. Compare the text clipping estimate for sheets with the print.
 - [ ] R31. Word totals labels that span empty cells beside them.
 - [ ] R32. Make the approval bands in the EUR fixture disjoint, and check 500, 500.01, 5,000 and 5,000.01 EUR.
@@ -80,6 +83,8 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (371), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1030 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 - 837dacb The one-page print fit counts the sheet notes. Test first: 3 of 5 new tests failed (the other 2 guard sheets that must not shrink). Rendered before and after: a 43-row table printed its three notes alone on page 2, and a chart under the notes was cut by the page break; both now print whole on one page, a little smaller. A sheet that was fitted before stays fitted unless its notes would take it under 70 %.
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (376), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml` not run: only a page setup value changes. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
+- 5a7a7a6 A text cell longer than the page wraps. Test first: 6 of 7 new tests failed (the 7th guards titles, aligned and fitting texts). Rendered before and after on four sheets: a 280-character text over a two-column table printed the sheet at about 40 %, a remark list and a sheet of paragraphs even smaller; all now print at full size, and a chart no longer hides the text. Alone in its row the text is merged over empty cells; beside other cells it wraps in its own column. Up to 10 % over the page stays on one line.
+  Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (383), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1047 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 
 ## Landed
 
@@ -90,3 +95,4 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - cc4d29e Excel charts keep their size over hidden columns.
 - 2f54626 Excel prints keep their size with a long sheet note.
 - 837dacb Excel sheet notes stay on the page of their table.
+- 5a7a7a6 Excel prints stay readable with a long text cell.
