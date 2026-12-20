@@ -74,6 +74,7 @@ export function writeCell(book: Book, sheet: SheetInfo, pos: CellPos, w: CellWri
   if (formula?.replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'/g, "''").includes("|")) {
     throw new EditError(`${formatRef(pos)}: the formula links to another program (a "|" outside quotes); write the value or a formula without "|"`);
   }
+  if (value !== undefined || formula !== undefined) refuseFilled(book.pkg.need(sheet.part), ref);
   unshareAt(book, sheet, pos);
   let xml = book.pkg.need(sheet.part);
   let root = parseXml(xml);
@@ -178,6 +179,73 @@ function columnStyle(xml: string, ws: XmlNode, col: number): string | undefined 
     if (col >= min && col <= max) return attr(xml, c, "style");
   }
   return undefined;
+}
+
+// Formula results ----------------------------------------------------------------
+
+/** A cell whose value comes from a formula. */
+export interface ResultCell {
+  c: XmlNode;
+  ref: string;
+  /** The formula of the cell, absent when a formula in another cell fills it. */
+  f?: XmlNode;
+  /** The array formula or data table that fills the cell together with others. */
+  block?: ResultBlock;
+}
+
+interface ResultBlock {
+  /** The cell that holds the formula. */
+  ref: string;
+  range: string;
+  kind: "array formula" | "data table";
+  /** Excel decides how many cells it fills. */
+  dynamic: boolean;
+  f: XmlNode;
+  from: CellPos;
+  to: CellPos;
+}
+
+/** The cells of a sheet that show a formula result, also those that an array formula or a data table fills. */
+export function resultCells(xml: string): ResultCell[] {
+  const data = path(parseXml(xml), "worksheet", "sheetData");
+  const out: ResultCell[] = [];
+  let open: ResultBlock[] = [];
+  for (const row of data ? kids(data, "row") : []) {
+    if (open.length) open = open.filter((b) => b.to.row >= rowNumber(xml, row));
+    for (const c of kids(row, "c")) {
+      const f = kid(c, "f");
+      if (!f && !open.length) continue;
+      const ref = attr(xml, c, "r") ?? "";
+      const pos = parseRef(ref);
+      if (f) {
+        const own = blockOf(xml, c, f, ref);
+        if (own) open.push(own);
+        out.push({ c, ref, f, ...(own ? { block: own } : {}) });
+        continue;
+      }
+      const block = pos && open.find((b) => pos.row >= b.from.row && pos.row <= b.to.row && pos.col >= b.from.col && pos.col <= b.to.col);
+      if (block) out.push({ c, ref, block });
+    }
+  }
+  return out;
+}
+
+function blockOf(xml: string, c: XmlNode, f: XmlNode, ref: string): ResultBlock | undefined {
+  const t = attr(xml, f, "t");
+  if (t !== "array" && t !== "dataTable") return undefined;
+  const range = attr(xml, f, "ref") ?? ref;
+  const [a = "", b = a] = range.split(":");
+  const from = parseRef(a);
+  const to = parseRef(b);
+  if (!from || !to) return undefined;
+  return { ref, range, kind: t === "array" ? "array formula" : "data table", dynamic: t === "array" && attr(xml, c, "cm") !== undefined, f, from, to };
+}
+
+/** A value written into a cell that a formula elsewhere fills would be lost at the next calculation. */
+function refuseFilled(xml: string, ref: string): void {
+  if (!/\bt="(?:array|dataTable)"/.test(xml)) return;
+  const hit = resultCells(xml).find((r) => r.ref === ref && !r.f)?.block;
+  if (hit) throw new EditError(`${ref} is filled by the ${hit.kind} in ${hit.ref} (${hit.range}), so a value here would be lost; change the cells that the formula reads, or write to another cell`);
 }
 
 // Shared formulas --------------------------------------------------------------

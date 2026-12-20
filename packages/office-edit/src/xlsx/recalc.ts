@@ -3,7 +3,7 @@ import { OfficePackage } from "../package";
 import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
-import { unshare } from "./cells";
+import { resultCells, unshare } from "./cells";
 import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
 
 // Keeping cached values coherent after an edit: formula results come from a
@@ -14,7 +14,7 @@ import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
 
 export interface RecalcReport {
   by: "libreoffice" | null;
-  /** Formula cells whose cached value changed. */
+  /** Cells with a formula result whose cached value changed. */
   updated: number;
   errors: FormulaError[];
   note?: string;
@@ -24,29 +24,28 @@ interface FormulaValue {
   t: string;
   v: string;
   formula: string;
+  /** The cell with the array formula or data table that fills this one. */
+  filledBy?: string;
 }
 
-/** Formula cells with their saved values, per sheet name. */
+/** Cells that show a formula result with their saved values, per sheet name. */
 function formulaValues(bytes: Uint8Array): Map<string, Map<string, FormulaValue>> {
   const book = new Book(new OfficePackage(bytes));
   const out = new Map<string, Map<string, FormulaValue>>();
   for (const s of book.sheets()) {
     const xml = book.pkg.need(s.part);
     const map = new Map<string, FormulaValue>();
-    const data = path(parseXml(xml), "worksheet", "sheetData");
-    for (const row of data ? kids(data, "row") : [])
-      for (const c of kids(row, "c")) {
-        const f = kid(c, "f");
-        if (!f) continue;
-        const v = kid(c, "v");
-        let t = attr(xml, c, "t") ?? "n";
-        let value = v ? decodeXml(inner(xml, v)) : "";
-        if (t === "s") {
-          value = book.strings()[Number(value)] ?? "";
-          t = "str";
-        }
-        map.set(attr(xml, c, "r") ?? "", { t, v: value, formula: decodeXml(inner(xml, f)) });
+    for (const { c, ref, f, block } of resultCells(xml)) {
+      const v = kid(c, "v");
+      let t = attr(xml, c, "t") ?? "n";
+      let value = v ? decodeXml(inner(xml, v)) : "";
+      if (t === "s") {
+        value = book.strings()[Number(value)] ?? "";
+        t = "str";
       }
+      const source = f ?? block!.f;
+      map.set(ref, { t, v: value, formula: decodeXml(inner(xml, source)), ...(f ? {} : { filledBy: block!.ref }) });
+    }
     out.set(s.name.toLowerCase(), map);
   }
   return out;
@@ -59,6 +58,8 @@ interface ValueChange {
   part: string;
   ref: string;
   formula: string;
+  /** The cell that holds the formula: this one, or the one that fills it. */
+  source: string;
   /** The result in the file; undefined when the cell has none. */
   saved?: string;
   /** The recalculation turned a saved good result into this error. */
@@ -78,33 +79,34 @@ function changedValues(book: Book, values: Values): ValueChange[] {
     const fresh = values.get(s.name.toLowerCase());
     if (!fresh) continue;
     const xml = book.pkg.need(s.part);
-    const data = path(parseXml(xml), "worksheet", "sheetData");
-    for (const row of data ? kids(data, "row") : [])
-      for (const c of kids(row, "c")) {
-        const f = kid(c, "f");
-        if (!f) continue;
-        const ref = attr(xml, c, "r") ?? "";
-        const want = fresh.get(ref);
-        if (!want) continue;
-        const v = kid(c, "v");
-        const t = attr(xml, c, "t") ?? "n";
-        const saved = v ? decodeXml(inner(xml, v)) : undefined;
-        if (saved === want.v && t === want.t) continue;
-        if (saved !== undefined && t === want.t && want.t === "n" && sameNumber(saved, want.v)) continue;
-        const tag = withAttr(startTag(xml, c), "t", want.t === "n" ? undefined : want.t);
-        const vName = f.name.replace(/f$/, "v");
-        const body = `${xml.slice(f.start, f.end)}<${vName}>${escapeText(want.v)}</${vName}>`;
-        const rest = v ? xml.slice(v.end, c.closeStart) : xml.slice(f.end, c.closeStart);
-        out.push({
-          sheet: s.name,
-          part: s.part,
-          ref,
-          formula: decodeXml(inner(xml, f)),
-          saved,
-          ...(saved !== undefined && t !== "e" && want.t === "e" ? { error: want.v } : {}),
-          splice: { start: c.start, end: c.end, text: `${tag}${body}${rest}</${c.name}>` },
-        });
-      }
+    for (const { c, ref, f, block } of resultCells(xml)) {
+      const result = fresh.get(ref);
+      if (!result) continue;
+      const v = kid(c, "v");
+      const is = kid(c, "is");
+      const type = attr(xml, c, "t") ?? "n";
+      const t = type === "s" || type === "inlineStr" ? "str" : type;
+      // LibreOffice saves TRUE and FALSE from an array formula as 1 and 0.
+      const want = block && t === "b" && result.t === "n" && /^[01]$/.test(result.v) ? { ...result, t } : result;
+      const saved = v || is ? (type === "s" || is ? book.readCell(xml, c).text : decodeXml(inner(xml, v!))) : undefined;
+      if (saved === want.v && t === want.t) continue;
+      if (saved !== undefined && t === want.t && want.t === "n" && sameNumber(saved, want.v)) continue;
+      if (saved === undefined && !f && want.v === "") continue;
+      const tag = withAttr(startTag(xml, c), "t", want.t === "n" ? undefined : want.t).replace(/\s*\/>$/, ">");
+      const vName = c.name.replace(/c$/, "v");
+      const body = `${f ? xml.slice(f.start, f.end) : ""}<${vName}>${escapeText(want.v)}</${vName}>`;
+      const rest = c.selfClosing ? "" : xml.slice((v ?? is ?? f)?.end ?? c.openEnd, c.closeStart);
+      out.push({
+        sheet: s.name,
+        part: s.part,
+        ref,
+        formula: decodeXml(inner(xml, f ?? block!.f)),
+        source: f ? ref : block!.ref,
+        saved,
+        ...(saved !== undefined && t !== "e" && want.t === "e" ? { error: want.v } : {}),
+        splice: { start: c.start, end: c.end, text: `${tag}${body}${rest}</${c.name}>` },
+      });
+    }
   }
   return out;
 }
@@ -217,6 +219,14 @@ export interface BeforeEdit {
   moves: readonly CellMove[];
 }
 
+/** True when a formula fills as many cells as its result needs, which only Excel can lay out again. */
+function hasDynamicArrays(book: Book): boolean {
+  return book.sheets().some((s) => {
+    const xml = book.pkg.need(s.part);
+    return xml.includes('t="array"') && resultCells(xml).some((r) => r.block?.dynamic);
+  });
+}
+
 export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTools | null | undefined, before: BeforeEdit): Promise<RecalcReport> {
   const found = mode === "never" ? null : tools === undefined ? findOfficeTools() : tools;
   if (!found) {
@@ -234,7 +244,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   const suspects = open.filter((c) => c.error && !(outdated && ["#DIV/0!", "#N/A", "#NUM!"].includes(c.error)));
   // IFERROR, ISERROR or COUNT can hide such a failure behind a fallback. Those results count as failed when
   // they rest on a failed cell and LibreOffice did not arrive at the saved result before the edit either.
-  const formulas = [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.formula })));
+  const formulas = [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.filledBy ?? c.formula })));
   const uncomputed = open.length ? restsOnUncomputed(book, formulas, new Set(suspects.map((c) => cellKey(c.sheet, c.ref)))) : new Set<string>();
   const hidden = open.filter((c) => !c.error && uncomputed.has(cellKey(c.sheet, c.ref)));
   const kept: { change: ValueChange; at: CellAt }[] = [];
@@ -250,6 +260,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   }
   if (!kept.length) {
     applyValues(book, changes);
+    if (hasDynamicArrays(book)) markFullCalc(book);
     return { by: "libreoffice", updated: changes.length, errors: result.errors };
   }
 
@@ -276,7 +287,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   }
   applyValues(book, applied);
   markFullCalc(book);
-  const names = fixed.map(({ change: c }) => `'${c.sheet}'!${c.ref}`);
+  const names = [...new Set(fixed.map(({ change: c }) => `'${c.sheet}'!${c.source}`))];
   return {
     by: "libreoffice",
     updated: applied.length,

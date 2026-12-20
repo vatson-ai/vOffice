@@ -250,6 +250,59 @@ describe("recalculation keeps results that LibreOffice cannot compute", () => {
   });
 });
 
+describe("an edit refreshes every cell that an array formula or a data table fills", () => {
+  const edit = async (src: Uint8Array, ops: WorkbookEditPlanInput["ops"]) => ok(await editWorkbook(src, { ops }));
+  const calc = (bytes: Uint8Array) => part(bytes, "xl/worksheets/sheet2.xml");
+  const saved = (xml: string, ref: string) => new RegExp(`<c r="${ref}"([^>]*)>(?:<f[^>]*?(?:/>|>[^<]*</f>))?<v>([^<]*)</v></c>`).exec(xml)?.slice(1).join("|").trim();
+  const sheet = (rows: string[]) => {
+    const pkg = new OfficePackage(foreignWorkbook());
+    pkg.write("xl/worksheets/sheet2.xml", calc(foreignWorkbook()).replace(/<sheetData>.*<\/sheetData>/s, () => `<sheetData>${rows.map((cells, i) => `<row r="${i + 1}">${cells}</row>`).join("")}</sheetData>`));
+    return pkg.save().bytes;
+  };
+  const inputs = [2, 5, 9];
+  const arrays = sheet([
+    '<c r="A1"><v>1</v></c><c r="B1"><f t="array" ref="B1:B3">A1:A3*Input!C1</f><v>5</v></c><c r="C1" t="str"><f t="array" ref="C1:C3">IF(A1:A3*Input!C1&gt;9,"high","low")</f><v>low</v></c><c r="D1" t="b"><f t="array" ref="D1:D3">A1:A3*Input!C1&gt;9</f><v>0</v></c><c r="F1"><f>SUM(B1:B3)</f><v>30</v></c>',
+    '<c r="A2"><v>2</v></c><c r="B2" s="0"><v>10</v></c><c r="C2" t="str"><v>high</v></c><c r="D2" t="b"><v>1</v></c>',
+    '<c r="A3"><v>3</v></c><c r="B3"/><c r="C3" t="str"><v>high</v></c><c r="D3" t="b"><v>1</v></c>',
+  ]);
+
+  withLibreOffice("numbers, texts, yes or no values and cells without a result", async () => {
+    const xml = calc((await edit(arrays, [{ op: "set_cell", sheet: "Input", ref: "C1", value: 4 }])).bytes);
+    expect(["F1", "B1", "B2", "B3"].map((r) => saved(xml, r))).toEqual(["|24", "|4", 's="0"|8', "|12"]);
+    expect(["C1", "C2", "C3"].map((r) => saved(xml, r))).toEqual(['t="str"|low', 't="str"|low', 't="str"|high']);
+    expect(["D1", "D2", "D3"].map((r) => saved(xml, r))).toEqual(['t="b"|0', 't="b"|0', 't="b"|1']);
+  });
+
+  withLibreOffice("a data table", async () => {
+    const rows = inputs.map((n, i) => `<c r="A${i + 2}"><v>${n}</v></c><c r="B${i + 2}">${i ? "" : '<f t="dataTable" ref="B2:B4" dt2D="0" dtr="0" r1="D1"/>'}<v>${n * 5}</v></c>`);
+    const src = sheet(['<c r="B1"><f>D1*Input!C1</f><v>5</v></c><c r="D1"><v>1</v></c>', ...rows]);
+    const xml = calc((await edit(src, [{ op: "set_cell", sheet: "Input", ref: "C1", value: 10 }])).bytes);
+    expect(["B1", "B2", "B3", "B4"].map((r) => saved(xml, r))).toEqual(["|10", "|20", "|50", "|90"]);
+    expect(xml).toContain('<f t="dataTable" ref="B2:B4" dt2D="0" dtr="0" r1="D1"/>');
+  });
+
+  withLibreOffice("keeps the cells of an add-in array and computes what reads them", async () => {
+    const src = sheet(['<c r="A1"><f t="array" ref="A1:A2">IFERROR(MYADDIN(Input!B1:B2),0)</f><v>42</v></c><c r="B1"><f>A2+Input!C1</f><v>48</v></c>', '<c r="A2"><v>43</v></c>']);
+    const r = await edit(src, [{ op: "set_cell", sheet: "Input", ref: "C1", value: 7 }]);
+    expect(["A1", "A2", "B1"].map((ref) => saved(calc(r.bytes), ref))).toEqual(["|42", "|43", "|50"]);
+    expect(r.warnings[0]).toContain("cannot compute 1 formula ('Calc'!A1)");
+  });
+
+  withLibreOffice("asks Excel to lay out a dynamic array again, because it can take more or fewer cells", async () => {
+    const src = sheet(['<c r="A1"><v>1</v></c><c r="B1" cm="1"><f t="array" ref="B1:B2">_xlfn._xlws.SORT(A1:A2)</f><v>1</v></c>', '<c r="A2"><v>2</v></c><c r="B2"><v>2</v></c>']);
+    const r = await edit(src, [{ op: "set_cell", sheet: "Calc", ref: "A1", value: 8 }]);
+    expect(["B1", "B2"].map((ref) => saved(calc(r.bytes), ref))).toEqual(['cm="1"|2', "|8"]);
+    expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
+  });
+
+  it("refuses a value in a cell that the formula fills, but takes one beside it", async () => {
+    const r = await editWorkbook(arrays, { ops: [{ op: "set_cell", sheet: "Calc", ref: "B2", value: 1 }], recalc: "never" });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).toContain("B2 is filled by the array formula in B1 (B1:B3)");
+    ok(await editWorkbook(arrays, { ops: [{ op: "set_cell", sheet: "Calc", ref: "B4", value: 1 }], recalc: "never" }));
+  });
+});
+
 describe("an edit that changes no value leaves the formula results alone", () => {
   const edit = async (src: Uint8Array, ops: WorkbookEditPlanInput["ops"]) => ok(await editWorkbook(src, { ops }));
   const width = { op: "set_column_width", sheet: "Input", columns: "B", width: 20 } as const;
