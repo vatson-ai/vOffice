@@ -27,12 +27,17 @@
 - `AGENTS.md` and `.agents/skills/office-quality/SKILL.md` apply. This repository is public: no private documents, secrets, names of private projects or paths from a machine in any file or commit.
 - Run tests of the packages that use the changed package, `eve-office` included.
 - A renderer can recalculate cells and rebuild charts. Check the saved file as well as the picture.
+- `sheetSizes` and `placeCharts` in `packages/office-compile/src/xlsx/geometry.ts` are the one source for sheet and chart sizes. Use them in new checks instead of counting columns.
 
 ## Backlog
 
 R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] R10, R11. Optional workbook row heights, and chart placement that uses the real row heights and column widths. Render unequal columns and custom rows with native formulas and charts inside the print bounds.
+- [x] R11, first part. Charts are placed with the real row heights and column widths, and the review reports the cells a chart covers.
+- [ ] R10. Optional workbook row heights (`rows: [{ row, height }]` on a sheet). Treat a height as a floor, so wrapped text stays whole. `remapSheet` and the sheet merge in `layout-workbook.ts` must move the rows with the cells. Feed them to `sheetSizes` in `xlsx/geometry.ts` and to `usedHeightPx` in `xlsx/print.ts`, which still assumes 20 px rows. Say in the schema that `widthCols` and `heightRows` count standard 64 x 20 px cells. Render unequal columns and custom rows with native formulas and charts inside the print bounds, then tick R10 and R11 in the first relay.
+- [ ] Sheet notes run under a chart. Table in A1:C7, a 100-character note, a 15-row chart at E1: the note is cut off at column E in the render, with no finding. Wrap the note over the free columns or put it below the chart.
+- [ ] A chart anchor outside the grid (`ZZZ1`) passes `parseWorkbookSpec`, then `buildWorkbook` throws a TypeError. Make it a spec issue like the one for cells.
+- [ ] A chart over hidden columns is squeezed. Chart at E1, `widthCols` 6, columns F to H hidden: it prints at half its width and the title wraps. The writer places the corner before the post-pass hides the columns.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
@@ -52,4 +57,9 @@ R numbers are the items in [the first quality relay](office-agent-quality-relay.
 
 ## Iteration log
 
+- 8fe0882 Excel charts no longer hide filled cells on small rows or narrow columns. Seen in renders: a 12-row chart on a 10 pt sheet hid the total row 12 rows down, and one over 4-wide columns hid 8 notes, both with no finding. Now the first ends at its own rows and the total prints. The second would shrink to 52 %, so it keeps its size and W8 reports the 8 cells.
+  Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (347), office-tools, ai-sdk-office, office-mcp and eve-office. Scorecard 9/9, none worse. `validate:ooxml` not run: the file structure is unchanged.
+
 ## Landed
+
+- 8fe0882 Excel chart placement on real row heights and column widths (R11, first part).
