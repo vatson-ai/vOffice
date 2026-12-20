@@ -295,6 +295,68 @@ describe("an edit refreshes every cell that an array formula or a data table fil
     expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
   });
 
+  describe("a dynamic array that now needs fewer or more cells", () => {
+    const n = (ref: string, v: number) => `<c r="${ref}"><v>${v}</v></c>`;
+    const at = (xml: string, ref: string) => new RegExp(`<c r="${ref}"[^>]*?(?:/>|>.*?</c>)`).exec(xml)?.[0];
+    const spill = (formula: string, end = "C4") =>
+      sheet([
+        n("B1", 100),
+        `${n("B2", 100)}<c r="C2" cm="1"><f t="array" ref="C2:${end}">${formula}</f><v>100</v></c>`,
+        `${n("B3", 200)}<c r="C3" s="0"><v>200</v></c>`,
+        `${n("B4", 300)}<c r="C4" s="0"><v>300</v></c>`,
+        '<c r="C5"><f>SUM(C2:C4)</f><v>600</v></c><c r="D5"><f>COUNT(C2:C4)</f><v>3</v></c>',
+      ]);
+    const positive = "_xlfn._xlws.FILTER(B2:B4,B2:B4&gt;0)";
+    const zero = (ref: string) => ({ op: "set_cell", sheet: "Calc", ref, value: 0 }) as const;
+
+    withLibreOffice("gives the spare cells back, and the total counts what is left", async () => {
+      const r = await edit(spill(positive), [zero("B3")]);
+      const xml = calc(r.bytes);
+      expect(at(xml, "C2")).toBe(`<c r="C2" cm="1"><f t="array" ref="C2:C3">${positive}</f><v>100</v></c>`);
+      expect(["C3", "C4"].map((ref) => at(xml, ref))).toEqual(['<c r="C3" s="0"><v>300</v></c>', '<c r="C4" s="0"/>']);
+      expect(["C5", "D5"].map((ref) => saved(xml, ref))).toEqual(["|400", "|2"]);
+      expect(r.warnings).toEqual([]);
+      expect((await validatePackage(r.bytes, "xlsx")).issues).toEqual([]);
+    });
+
+    withLibreOffice("does not repeat the only value that is left", async () => {
+      const r = await edit(spill(positive), [zero("B2"), zero("B3")]);
+      const xml = calc(r.bytes);
+      expect(at(xml, "C2")).toContain('ref="C2"');
+      expect(["C3", "C4"].map((ref) => at(xml, ref))).toEqual(['<c r="C3" s="0"/>', '<c r="C4" s="0"/>']);
+      expect(["C5", "D5"].map((ref) => saved(xml, ref))).toEqual(["|300", "|1"]);
+    });
+
+    withLibreOffice("takes the cells again when it needs them", async () => {
+      const less = (await edit(spill(positive), [zero("B3"), zero("B4")])).bytes;
+      expect(at(calc(less), "C2")).toContain('ref="C2"');
+      const xml = calc((await edit(less, [{ op: "set_cell", sheet: "Calc", ref: "B4", value: 300 }, { op: "set_cell", sheet: "Calc", ref: "B3", value: 50 }])).bytes);
+      expect(at(xml, "C2")).toContain('ref="C2:C4"');
+      expect(["C2", "C3", "C4", "C5", "D5"].map((ref) => saved(xml, ref))).toEqual(['cm="1"|100', 's="0"|50', 's="0"|300', "|450", "|3"]);
+    });
+
+    withLibreOffice("never takes a cell that holds something else", async () => {
+      const less = (await edit(spill(positive), [zero("B3")])).bytes;
+      const xml = calc((await edit(less, [{ op: "set_cell", sheet: "Calc", ref: "C4", value: 7 }, { op: "set_cell", sheet: "Calc", ref: "B3", value: 200 }])).bytes);
+      expect(at(xml, "C2")).toContain('ref="C2:C3"');
+      expect(saved(xml, "C4")).toBe("|7");
+    });
+
+    withLibreOffice("keeps a #N/A that the formula returns", async () => {
+      const r = await edit(spill("IF(_xlfn._xlws.SORT(B2:B4)&gt;350,NA(),_xlfn._xlws.SORT(B2:B4))"), [{ op: "set_cell", sheet: "Calc", ref: "B3", value: 400 }]);
+      const xml = calc(r.bytes);
+      expect(at(xml, "C2")).toContain('ref="C2:C4"');
+      expect(saved(xml, "C4")).toBe('s="0" t="e"|#N/A');
+    });
+
+    withLibreOffice("keeps its cells when it reads an add-in behind IFERROR", async () => {
+      const r = await edit(spill("IFERROR(MYADDIN(B2:B4),0)"), [zero("B3")]);
+      const xml = calc(r.bytes);
+      expect(at(xml, "C2")).toContain('ref="C2:C4"');
+      expect(["C2", "C3", "C4"].map((ref) => saved(xml, ref))).toEqual(['cm="1"|100', 's="0"|200', 's="0"|300']);
+    });
+  });
+
   describe("cells that are missing from the file", () => {
     const n = (ref: string, v: number) => `<c r="${ref}"><v>${v}</v></c>`;
     const order = (xml: string) => [...xml.matchAll(/<c r="([A-Z]+\d+)"/g)].map((m) => m[1]);

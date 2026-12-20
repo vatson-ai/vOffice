@@ -6,7 +6,8 @@ import { Book } from "./book";
 import { addMissingCells } from "./blocks";
 import { resultCells, unshare } from "./cells";
 import { chartCellReader } from "./chart-cells";
-import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
+import { fitDynamicArrays } from "./spill";
+import { callsUnknown, cellKey, restsOnUncomputed, type SavedFormula } from "./uncomputed";
 
 // Keeping cached values coherent after an edit: formula results come from a
 // LibreOffice recalculation copied back into our own XML (only cells whose
@@ -56,6 +57,9 @@ function formulaValues(bytes: Uint8Array): Map<string, Map<string, FormulaValue>
 }
 
 type Values = ReturnType<typeof formulaValues>;
+
+const savedFormulas = (values: Values): SavedFormula[] =>
+  [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.filledBy ?? c.formula })));
 
 interface ValueChange {
   sheet: string;
@@ -239,14 +243,25 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
     markFullCalc(book);
     return { by: null, updated: 0, sheets: [], errors: [], note: mode === "never" ? "Formula results were not refreshed (recalc: never); Excel recalculates on open." : "LibreOffice is not installed here: formula results were not refreshed; Excel recalculates on open." };
   }
-  const { bytes } = book.pkg.save();
-  const result = await recalcWorkbook(bytes, { tools: found });
-  const values = formulaValues(result.bytes);
-  // Some libraries save only the first cell of an array formula, and a row that goes into a dynamic array is empty.
-  for (const s of book.sheets()) {
-    addMissingCells(book, s, [...(values.get(s.name.toLowerCase()) ?? [])].flatMap(([ref, r]) => (r.filledBy && r.v !== "" ? [ref] : [])));
+  const compute = async () => {
+    const { bytes } = book.pkg.save();
+    const result = await recalcWorkbook(bytes, { tools: found });
+    const values = formulaValues(result.bytes);
+    // Some libraries save only the first cell of an array formula, and a row that goes into a dynamic array is empty.
+    for (const s of book.sheets()) {
+      addMissingCells(book, s, [...(values.get(s.name.toLowerCase()) ?? [])].flatMap(([ref, r]) => (r.filledBy && r.v !== "" ? [ref] : [])));
+    }
+    return { bytes, result, values, changes: changedValues(book, values) };
+  };
+  let run = await compute();
+  let resized: string[] = [];
+  if (hasDynamicArrays(book)) {
+    // A size that rests on a function LibreOffice does not have says nothing.
+    const unknown = restsOnUncomputed(book, savedFormulas(run.values), new Set(run.changes.filter((c) => c.error === "#NAME?").map((c) => cellKey(c.sheet, c.ref))));
+    resized = await fitDynamicArrays(book, found, (sheet, ref) => !unknown.has(cellKey(sheet, ref)));
+    if (resized.length) run = await compute();
   }
-  const changes = changedValues(book, values);
+  const { bytes, result, values, changes } = run;
   // Add-ins, LAMBDA, cube and pivot functions fail in LibreOffice but not in Excel. A cell that
   // already failed here before the edit says nothing about the edit, so its saved result stays.
   const outdated = asksFullCalc(book);
@@ -254,8 +269,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   const suspects = open.filter((c) => c.error && !(outdated && ["#DIV/0!", "#N/A", "#NUM!"].includes(c.error)));
   // IFERROR, ISERROR or COUNT can hide such a failure behind a fallback. Those results count as failed when
   // they rest on a failed cell and LibreOffice did not arrive at the saved result before the edit either.
-  const formulas = [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.filledBy ?? c.formula })));
-  const uncomputed = open.length ? restsOnUncomputed(book, formulas, new Set(suspects.map((c) => cellKey(c.sheet, c.ref)))) : new Set<string>();
+  const uncomputed = open.length ? restsOnUncomputed(book, savedFormulas(values), new Set(suspects.map((c) => cellKey(c.sheet, c.ref)))) : new Set<string>();
   const hidden = open.filter((c) => !c.error && uncomputed.has(cellKey(c.sheet, c.ref)));
   const kept: { change: ValueChange; at: CellAt }[] = [];
   const was = suspects.length || hidden.length ? formulaValues(before.bytes) : new Map<string, Map<string, FormulaValue>>();
@@ -271,7 +285,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   if (!kept.length) {
     applyValues(book, changes);
     if (hasDynamicArrays(book)) markFullCalc(book);
-    return { by: "libreoffice", updated: changes.length, sheets: sheetsOf(changes), errors: result.errors };
+    return { by: "libreoffice", updated: changes.length, sheets: [...new Set([...sheetsOf(changes), ...resized])], errors: result.errors };
   }
 
   // With the saved results of the unknown functions in place as values, LibreOffice can compute most formulas
@@ -303,7 +317,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   return {
     by: "libreoffice",
     updated: applied.length,
-    sheets: sheetsOf(applied),
+    sheets: [...new Set([...sheetsOf(applied), ...resized])],
     errors: errors.filter((e) => !isFixed.has(cellKey(e.sheet, e.ref))),
     note: `LibreOffice cannot compute ${names.length} formula${names.length === 1 ? "" : "s"} (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}), so the saved results were kept. They, and the results that read them, can be out of date until Excel recalculates on open.`,
   };
