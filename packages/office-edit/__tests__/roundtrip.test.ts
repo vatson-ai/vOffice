@@ -6,6 +6,8 @@ import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DECK_SPEC } from "@vatsonai/office-spec";
 import { comparePackages, editDeck, editDocument, editWorkbook, type EditResult, type EditSuccess, type WorkbookEditPlanInput } from "../src/index";
 import { OfficePackage } from "../src/package";
+import { Book } from "../src/xlsx/book";
+import { restsOnUncomputed } from "../src/xlsx/uncomputed";
 import { fieldDocument, handDeck, handDocument, handWorkbook, reviewedDocument, tools, zipOf } from "./fixtures";
 
 // Issue 33: an edit never changes what it does not target. Runs on the example
@@ -138,6 +140,66 @@ describe("recalculation keeps results that LibreOffice cannot compute", () => {
     const r = await edit(foreignWorkbook(), [{ op: "delete_rows", sheet: "Calc", row: 1 }]);
     expect(calc(r.bytes)).toContain('<c r="A4" t="e"><f>GETPIVOTDATA("Sales",#REF!)</f>');
     expect(calc(r.bytes)).toContain('<c r="A1"><f>MYADDIN(Input!B1)</f><v>42</v></c>');
+  });
+
+  describe("when the formula hides the error", () => {
+    const cell = (ref: string, f: string, v: string | number) => `<c r="${ref}"><f>${f}</f><v>${v}</v></c>`;
+    const row = (n: number, ...cells: string[]) => `<row r="${n}">${cells.join("")}</row>`;
+    const free2 = { ...free, value: 3 };
+    const masked = [
+      row(9, cell("A9", "IFERROR(MYADDIN(Input!B1),0)", 42), cell("B9", "IF(ISERROR(_xll.BDP(1)),0,1)", 1), cell("C9", 'IFERROR(GETPIVOTDATA("Sales",$H$1),0)', 99)),
+      row(10, cell("A10", "SUM(A9:C9)", 142), cell("B10", "IFERROR(A2,0)", 42), cell("C10", "COUNT(A2:A3)", 2)),
+    ].join("");
+
+    withLibreOffice("keeps the result, and the results that read it", async () => {
+      const src = foreignWorkbook(masked);
+      const r = await edit(src, [free]);
+      expect(calc(r.bytes)).toBe(calc(src));
+      expect(r.warnings).toHaveLength(1);
+      expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 11 formulas/);
+      expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
+      expect(calc((await edit(r.bytes, [free2])).bytes)).toBe(calc(src));
+    });
+
+    withLibreOffice("finds the readers through shared formulas, whole columns, names and other sheets", async () => {
+      const extra =
+        row(9, cell("A9", "IFERROR(MYADDIN(Input!B1),0)", 42), cell("D9", "IFERROR(MYADDIN(1),0)", 7)) +
+        row(10, '<c r="A10"><f t="shared" ref="A10:A11" si="0">A9+1</f><v>43</v></c>', cell("B10", "SUM(D:D)", 7), cell("C10", "Margin*2", 84)) +
+        row(11, '<c r="A11"><f t="shared" si="0"/><v>44</v></c>', cell("B11", "SUM($9:$9)", 49));
+      const src = foreignWorkbook(extra, '<definedNames><definedName name="Margin">Calc!$A$9</definedName></definedNames><calcPr calcId="191029"/>');
+      expect(calc((await edit(src, [free])).bytes)).toBe(calc(src));
+    });
+
+    it("finds the readers of a table and tells unknown functions from known ones", () => {
+      const book = new Book(new OfficePackage(handWorkbook()));
+      const formulas = [
+        ["Data", "C4", "IFERROR(_xlfn.lambda(_xlpm.x,_xlpm.x)(1),0)"],
+        ["Summary", "F1", "SUM(Regions[Cost])"],
+        ["Summary", "F2", "Summary!F1&\"b\""],
+        ["Summary", "F3", "_xlfn.XLOOKUP(1,Other[Net (eur)],'sheet (x)'!A1:A2)&\"foo(\""],
+        ["Summary", "F4", "SUM(Data!A1:B9)"],
+      ].map(([sheet, ref, formula]) => ({ sheet: sheet!, ref: ref!, formula: formula! }));
+      expect([...restsOnUncomputed(book, formulas, new Set())].sort()).toEqual(["data!C4", "summary!F1", "summary!F2"]);
+    });
+
+    withLibreOffice("still updates every other formula", async () => {
+      const own = row(11, cell("A11", "IFERROR(Input!C1*2,0)", 10), cell("B11", "IFERROR(10/Input!C1,-1)", 2), cell("C11", '"myaddin("&amp;Input!C1', 1).replace("<c ", '<c t="str" '), cell("D11", "Input!C1+1", 500));
+      const r = await edit(foreignWorkbook(masked + own), [{ op: "set_cell", sheet: "Input", ref: "C1", value: 0 }]);
+      const xml = calc(r.bytes);
+      expect(xml).toContain(masked);
+      for (const v of [0, -1, "myaddin(0", 1]) expect(xml.slice(xml.indexOf('<row r="11">'))).toContain(`<v>${v}</v>`);
+      expect(xml).not.toContain("<v>500</v>");
+    });
+
+    withLibreOffice("does not hold on to a fallback that Excel saved too", async () => {
+      const r = await edit(foreignWorkbook(row(9, cell("A9", "IFERROR(MYADDIN(1),Input!C1)", 5))), [{ op: "set_cell", sheet: "Input", ref: "C1", value: 8 }]);
+      expect(calc(r.bytes)).toContain(cell("A9", "IFERROR(MYADDIN(1),Input!C1)", 8));
+    });
+
+    withLibreOffice("does not take a placeholder 0 for a result", async () => {
+      const r = await edit(foreignWorkbook(row(9, cell("A9", "IFERROR(MYADDIN(1),5)", 0)), '<calcPr fullCalcOnLoad="1"/>'), [free]);
+      expect(calc(r.bytes)).toContain(cell("A9", "IFERROR(MYADDIN(1),5)", 5));
+    });
   });
 
   withLibreOffice("does not take a placeholder 0 for a result", async () => {

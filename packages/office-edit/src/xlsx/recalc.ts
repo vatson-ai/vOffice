@@ -3,6 +3,7 @@ import { OfficePackage } from "../package";
 import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
+import { cellKey, restsOnUncomputed } from "./uncomputed";
 
 // Keeping cached values coherent after an edit: formula results come from a
 // LibreOffice recalculation copied back into our own XML (only cells whose
@@ -18,17 +19,24 @@ export interface RecalcReport {
   note?: string;
 }
 
-/** Formula cell values per sheet name, from a recalculated copy. */
-function formulaValues(bytes: Uint8Array): Map<string, Map<string, { t: string; v: string }>> {
+interface FormulaValue {
+  t: string;
+  v: string;
+  formula: string;
+}
+
+/** Formula cells with their saved values, per sheet name. */
+function formulaValues(bytes: Uint8Array): Map<string, Map<string, FormulaValue>> {
   const book = new Book(new OfficePackage(bytes));
-  const out = new Map<string, Map<string, { t: string; v: string }>>();
+  const out = new Map<string, Map<string, FormulaValue>>();
   for (const s of book.sheets()) {
     const xml = book.pkg.need(s.part);
-    const map = new Map<string, { t: string; v: string }>();
+    const map = new Map<string, FormulaValue>();
     const data = path(parseXml(xml), "worksheet", "sheetData");
     for (const row of data ? kids(data, "row") : [])
       for (const c of kids(row, "c")) {
-        if (!kid(c, "f")) continue;
+        const f = kid(c, "f");
+        if (!f) continue;
         const v = kid(c, "v");
         let t = attr(xml, c, "t") ?? "n";
         let value = v ? decodeXml(inner(xml, v)) : "";
@@ -36,7 +44,7 @@ function formulaValues(bytes: Uint8Array): Map<string, Map<string, { t: string; 
           value = book.strings()[Number(value)] ?? "";
           t = "str";
         }
-        map.set(attr(xml, c, "r") ?? "", { t, v: value });
+        map.set(attr(xml, c, "r") ?? "", { t, v: value, formula: decodeXml(inner(xml, f)) });
       }
     out.set(s.name.toLowerCase(), map);
   }
@@ -59,6 +67,8 @@ interface ValueChange {
 
 /** LibreOffice writes 15 significant digits where Excel writes 17. */
 const sameNumber = (a: string, b: string): boolean => Number(a) === Number(b) || Number(a).toPrecision(15) === Number(b).toPrecision(15);
+
+const sameValue = (a: FormulaValue, b: FormulaValue): boolean => a.t === b.t && (a.v === b.v || (a.t === "n" && sameNumber(a.v, b.v)));
 
 /** The formula cells whose saved result differs from the recalculated one. */
 function changedValues(book: Book, values: Values): ValueChange[] {
@@ -189,19 +199,27 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   }
   const { bytes } = book.pkg.save();
   const result = await recalcWorkbook(bytes, { tools: found });
-  const changes = changedValues(book, formulaValues(result.bytes));
+  const values = formulaValues(result.bytes);
+  const changes = changedValues(book, values);
   // Add-ins, LAMBDA, cube and pivot functions fail in LibreOffice but not in Excel. A cell that
   // already failed here before the edit says nothing about the edit, so its saved result stays.
   const outdated = asksFullCalc(book);
-  const suspects = changes.filter(
-    (c) => c.error && !c.formula.includes("#REF!") && !(outdated && (Number(c.saved) === 0 || ["#DIV/0!", "#N/A", "#NUM!"].includes(c.error))),
-  );
+  const open = changes.filter((c) => c.saved !== undefined && !c.formula.includes("#REF!") && !(outdated && Number(c.saved) === 0));
+  const suspects = open.filter((c) => c.error && !(outdated && ["#DIV/0!", "#N/A", "#NUM!"].includes(c.error)));
+  // IFERROR, ISERROR or COUNT can hide such a failure behind a fallback. Those results count as failed when
+  // they rest on a failed cell and LibreOffice did not arrive at the saved result before the edit either.
+  const formulas = [...values].flatMap(([sheet, cells]) => [...cells].map(([ref, c]) => ({ sheet, ref, formula: c.formula })));
+  const uncomputed = open.length ? restsOnUncomputed(book, formulas, new Set(suspects.map((c) => cellKey(c.sheet, c.ref)))) : new Set<string>();
+  const hidden = open.filter((c) => !c.error && uncomputed.has(cellKey(c.sheet, c.ref)));
   const kept = new Set<ValueChange>();
-  if (suspects.length) {
+  if (suspects.length || hidden.length) {
     const old = formulaValues((await recalcWorkbook(before.bytes, { tools: found })).bytes);
-    for (const c of suspects) {
+    const was = formulaValues(before.bytes);
+    for (const c of [...suspects, ...hidden]) {
       const at = originOf(c.sheet, c.ref, before.moves);
-      if (at && old.get(at.sheet)?.get(at.ref)?.t === "e") kept.add(c);
+      const then = at && old.get(at.sheet)?.get(at.ref);
+      const saved = at && was.get(at.sheet)?.get(at.ref);
+      if (then && (c.error ? then.t === "e" : saved && !sameValue(saved, then))) kept.add(c);
     }
   }
   const applied = changes.filter((c) => !kept.has(c));
