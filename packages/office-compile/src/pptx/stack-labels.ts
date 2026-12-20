@@ -1,6 +1,7 @@
 import { formatNumber } from "@vatsonai/office-render";
 import { textOn, textWidth } from "./layout";
 import { VALUE_LABEL_PT } from "./round-chart";
+import { between, cachedPoints, firstBetween, replaceBetween } from "./xml-spans";
 
 /** Height of a value label with its box, in inches. */
 const LABEL_H_IN = (VALUE_LABEL_PT * 1.2) / 72 + 0.04;
@@ -114,14 +115,6 @@ function withoutZeros(code: string): string | undefined {
   return sections === 2 ? `${code};;` : `${code};-${code};;`;
 }
 
-/** Cached values of `c:cat` or `c:val` in a series; a missing point is an empty string. */
-function cached(ser: string, tag: "cat" | "val"): string[] {
-  const cache = new RegExp(`<c:${tag}>[\\s\\S]*?</c:${tag}>`).exec(ser)?.[0] ?? "";
-  const out: string[] = Array.from({ length: Number(/<c:ptCount val="(\d+)"/.exec(cache)?.[1] ?? 0) }, () => "");
-  for (const m of cache.matchAll(/<c:pt idx="(\d+)"><c:v>([^<]*)<\/c:v>/g)) out[Number(m[1])] = m[2]!;
-  return out;
-}
-
 /**
  * Value labels inside stacked bars: the text colour that reads on the bar, on a
  * box in the bar's colour. The box only shows where a bar is thinner than its
@@ -131,15 +124,15 @@ function cached(ser: string, tag: "cat" | "val"): string[] {
  * axis line, on the side of the bars, so it does not cover the category name.
  */
 export function stackLabels(xml: string, frame?: { w: number; h: number }): string {
-  return xml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (group) => {
+  return replaceBetween(xml, "<c:barChart>", "</c:barChart>", (group) => {
     const grouping = /<c:grouping val="(stacked|percentStacked)"\/>/.exec(group)?.[1];
     if (!grouping) return group;
     const horizontal = group.includes('<c:barDir val="bar"/>');
-    const series = group.match(/<c:ser>[\s\S]*?<\/c:ser>/g) ?? [];
-    const raw = series.map((ser) => cached(ser, "val"));
+    const series = between(group, "<c:ser>", "</c:ser>");
+    const raw = series.map((ser) => cachedPoints(ser, "val"));
     const values = raw.map((ser) => ser.map(Number));
-    const code = decode(/<c:dLbls>[\s\S]*?<c:numFmt formatCode="([^"]*)"/.exec(group)?.[1] ?? "General");
-    const names = cached(series[0] ?? "", "cat").map((name) => textWidth(decode(name), CATEGORY_NAME_PT));
+    const code = decode(/<c:numFmt formatCode="([^"]*)"/.exec(group.slice(group.indexOf("<c:dLbls>")))?.[1] ?? "General");
+    const names = cachedPoints(series[0] ?? "", "cat").map((name) => textWidth(decode(name), CATEGORY_NAME_PT));
     const length = frame && (horizontal ? frame.w - Math.min(Math.max(0, ...names), frame.w / 3) - BESIDE_BARS_IN : frame.h - UNDER_COLUMNS_IN);
     // The invisible base of a waterfall has no labels, so its other bars have nothing to collide with.
     const waterfall = series[0]?.includes("<c:v>\u2063</c:v>");
@@ -152,10 +145,10 @@ export function stackLabels(xml: string, frame?: { w: number; h: number }): stri
     const showsZero = (s: number, cat: number) => values.every((ser) => !ser[cat]) && raw.findIndex((ser) => ser[cat] !== "") === s;
 
     let s = -1;
-    return group.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
+    return replaceBetween(group, "<c:ser>", "</c:ser>", (ser) => {
       s++;
       const fill = /<c:spPr>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(ser)?.[1];
-      const labels = /<c:dLbls>[\s\S]*?<\/c:dLbls>/.exec(ser)?.[0];
+      const labels = firstBetween(ser, "<c:dLbls>", "</c:dLbls>");
       if (!fill || !labels?.includes('<c:showVal val="1"/>')) return ser;
       const inner = labels
         .slice("<c:dLbls>".length, -"</c:dLbls>".length)

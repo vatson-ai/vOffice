@@ -1,4 +1,5 @@
 import { textOn, textWidth } from "./layout";
+import { between, cachedPoints, firstBetween, replaceBetween } from "./xml-spans";
 
 /** Legend text size on deck charts, in points. */
 export const LEGEND_PT = 14;
@@ -125,31 +126,32 @@ export function outsideShares(values: readonly number[], categories: readonly st
  * then tells which slice it belongs to. pptxgenjs gives all labels one colour.
  */
 export function sliceLabels(xml: string, frame?: { w: number; h: number }): string {
-  const group = /<c:(pieChart|doughnutChart)>[\s\S]*?<\/c:\1>/.exec(xml);
+  const pie = firstBetween(xml, "<c:pieChart>", "</c:pieChart>");
+  const group = pie ?? firstBetween(xml, "<c:doughnutChart>", "</c:doughnutChart>");
   if (!group) return xml;
-  const doughnut = group[1] === "doughnutChart";
-  const fills = new Map([...group[0].matchAll(/<c:dPt>\s*<c:idx val="(\d+)"\/>[\s\S]*?<a:srgbClr val="([0-9A-Fa-f]{6})"/g)].map((m) => [Number(m[1]), m[2]!]));
-  const points = (tag: string) => {
-    const cache = new RegExp(`<c:${tag}>[\\s\\S]*?</c:${tag}>`).exec(group[0])?.[0] ?? "";
-    const out: string[] = Array.from({ length: Number(/<c:ptCount val="(\d+)"/.exec(cache)?.[1] ?? 0) }, () => "");
-    for (const m of cache.matchAll(/<c:pt idx="(\d+)"><c:v>([^<]*)<\/c:v>/g)) out[Number(m[1])] = m[2]!;
-    return out;
-  };
-  const shares = frame && outsideShares(points("val").map((v) => Number(v) || 0), points("cat"), frame, doughnut);
+  const doughnut = !pie;
+  const fills = new Map<number, string>();
+  for (const point of between(group, "<c:dPt>", "</c:dPt>")) {
+    const idx = /<c:idx val="(\d+)"/.exec(point)?.[1];
+    const fill = /<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(point)?.[1];
+    if (idx && fill) fills.set(Number(idx), fill);
+  }
+  const shares = frame && outsideShares(cachedPoints(group, "val").map((v) => Number(v) || 0), cachedPoints(group, "cat"), frame, doughnut);
   const manual = (inner: string) => `<c:layout><c:manualLayout>${inner}</c:manualLayout></c:layout>`;
   const at = (pos: Record<string, number>) => Object.entries(pos).map(([k, v]) => `<c:${k} val="${v.toFixed(5)}"/>`).join("");
 
-  const labelled = group[0].replace(/<c:dLbl>\s*<c:idx val="(\d+)"\/>[\s\S]*?<\/c:dLbl>/g, (label, idx: string) => {
-    const fill = fills.get(Number(idx));
+  const labelled = replaceBetween(group, "<c:dLbl>", "</c:dLbl>", (label) => {
+    const idx = Number(/<c:idx val="(\d+)"/.exec(label)?.[1] ?? -1);
+    const fill = fills.get(idx);
     if (!fill) return label;
-    const offset = shares?.offsets.get(Number(idx));
+    const offset = shares?.offsets.get(idx);
     const boxed = label
       .replace(/(<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val=")[0-9A-Fa-f]{6}/, (_m, head: string) => head + textOn(fill))
       .replace(/<c:spPr\/>/, `<c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr>`);
     if (!offset) return boxed;
     return boxed.replace(/<c:idx\b[^>]*\/>/, (tag) => tag + manual(at(offset))).replace(/<c:dLblPos\b[^>]*\/>/, '<c:dLblPos val="ctr"/>');
   });
-  const out = xml.replace(group[0], () => labelled);
+  const out = xml.replace(group, () => labelled);
   if (!shares) return out;
   return out.replace(/<c:plotArea>\s*<c:layout\/>/, () => `<c:plotArea>${manual(`<c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/>${at(shares.plot)}`)}`);
 }

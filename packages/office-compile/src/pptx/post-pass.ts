@@ -5,6 +5,7 @@ import { topDownBarChart } from "../xlsx/post-pass";
 import { chartPalette, mix } from "./layout";
 import { sliceLabels } from "./round-chart";
 import { stackLabels } from "./stack-labels";
+import { between, replaceFirst } from "./xml-spans";
 
 // Zip post-pass over pptxgenjs output: drop content-type overrides that point
 // at parts the engine never wrote (it declares one slideMaster override per
@@ -380,25 +381,4 @@ export function stampLang(xml: string, lang: string): string {
 
 function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-}
-
-/** Every `open…close` span in order, found by plain search so the time stays linear. */
-function between(xml: string, open: string, close: string): string[] {
-  const out: string[] = [];
-  let from = 0;
-  for (;;) {
-    const a = xml.indexOf(open, from);
-    if (a < 0) return out;
-    const z = xml.indexOf(close, a + open.length);
-    if (z < 0) return out;
-    out.push(xml.slice(a, z + close.length));
-    from = z + close.length;
-  }
-}
-
-/** Replaces the first `open…close` span with `text`. */
-function replaceFirst(xml: string, open: string, close: string, text: string): string {
-  const a = xml.indexOf(open);
-  const z = a < 0 ? -1 : xml.indexOf(close, a + open.length);
-  return z < 0 ? xml : xml.slice(0, a) + text + xml.slice(z + close.length);
 }

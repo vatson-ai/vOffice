@@ -34,7 +34,7 @@ async function saved(spec: WorkbookSpec) {
   const zip = await JSZip.loadAsync(await compileWorkbook(spec));
   const read = async (path: string) => (await zip.file(path)?.async("string")) ?? "";
   const sheet = await read("xl/worksheets/sheet1.xml");
-  const strings = [...(await read("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ""));
+  const strings = [...(await read("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1]!.matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map((t) => t[1]).join(""));
   const styles = await read("xl/styles.xml");
   const xfs = [.../<cellXfs[\s\S]*?<\/cellXfs>/.exec(styles)![0].matchAll(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g)].map((m) => m[0]);
   /** Row number, wrap and row height of the cell that holds `text`. */
