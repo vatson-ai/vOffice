@@ -1,7 +1,7 @@
 import { EditError, nearest } from "../errors";
 import { OfficePackage } from "../package";
 import { DocumentEditPlanSchema, type DocumentEditOp, type DocumentEditPlanInput } from "../plan";
-import { findAll, paragraphText, replaceInParagraph, unmarkPlaceholder, WORD, wordChanges, type Match, type TrackInfo } from "../runs";
+import { findAll, inPageNumber, paragraphText, replaceInParagraph, unmarkPlaceholder, WORD, wordChanges, type Match, type ParagraphText, type ReplaceOptions, type TrackInfo } from "../runs";
 import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../result";
 import { applySplices, descendants, escapeAttr, kid, parseXml, path, startTag, type Splice, type XmlNode } from "../xml";
 import { blocksXml, documentLang, listOf, textWidth, trackMark, type BlockContext } from "./blocks";
@@ -33,8 +33,8 @@ function depth(n: XmlNode): number {
 function editParagraphs(
   pkg: OfficePackage,
   part: string,
-  matchesFor: (text: string, p: XmlNode, xml: string) => Match[],
-  opts: { track?: TrackInfo; restyle?: (rPr: string) => string; scope?: (root: XmlNode) => [number, number] } = {},
+  matchesFor: (para: ParagraphText) => Match[],
+  opts: ReplaceOptions & { scope?: (root: XmlNode) => [number, number] } = {},
 ): number {
   let xml = pkg.need(part);
   const depths = [...new Set(descendants(parseXml(xml), "p").map(depth))].sort((a, b) => b - a);
@@ -47,7 +47,7 @@ function editParagraphs(
       if (depth(p) !== d) continue;
       if (bounds && (p.start < bounds[0] || p.end > bounds[1])) continue;
       const para = paragraphText(xml, p, WORD);
-      const matches = matchesFor(para.text, p, xml);
+      const matches = matchesFor(para);
       if (!matches.length) continue;
       count += matches.length;
       splices.push(...replaceInParagraph(xml, para, matches, WORD, opts));
@@ -78,7 +78,7 @@ function markParagraphDeleted(xml: string, p: XmlNode, t: TrackInfo): Splice | n
   return { start: at, end: at, text: `<w:rPr>${mark}</w:rPr>` };
 }
 
-/** Matches that cover a paragraph's text but not its objects (drawings, fields). */
+/** Matches that cover a paragraph's text but not its objects (drawings, notes). */
 function wholeText(text: string): Match[] {
   const out: Match[] = [];
   const re = /[^￼]+/g;
@@ -101,7 +101,7 @@ function deleteBlock(xml: string, b: Body["blocks"][number], track: TrackInfo | 
   const paras = n.local === "p" ? [n] : descendants(n, "p");
   for (const p of paras) {
     const para = paragraphText(xml, p, WORD);
-    splices.push(...replaceInParagraph(xml, para, wholeText(para.text), WORD, { track }));
+    splices.push(...replaceInParagraph(xml, para, wholeText(para.text), WORD, { track, deleteFields: true }));
     const mark = markParagraphDeleted(xml, p, track);
     if (mark) splices.push(mark);
   }
@@ -156,6 +156,9 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
   const ctx = (): BlockContext => ({ pkg, docPart: doc, track, width: textWidth(pkg.need(doc)), lang: documentLang(pkg, doc) });
   const changes: string[] = [];
   const warnings: string[] = [];
+  const onFieldLost = (type: string, result: string) => {
+    warnings.push(`The edit replaced or removed the result of the field ${q(result)} (${type}), so the field is gone and no longer updates`);
+  };
 
   const failed = await runOps(
     parsed.plan.ops,
@@ -182,13 +185,13 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
             count += editParagraphs(
               pkg,
               part,
-              (text) => {
+              (para) => {
                 if (left <= 0) return [];
-                const found = findAll(text, op.find, () => op.replace, op.matchCase).slice(0, left);
+                const found = findAll(para.text, op.find, () => op.replace, op.matchCase).filter((m) => !inPageNumber(para, m)).slice(0, left);
                 left -= found.length;
                 return found;
               },
-              { track, scope },
+              { track, scope, onFieldLost },
             );
           }
           if (!count) {
@@ -205,7 +208,7 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
             const e = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
             const re = new RegExp(`\\{\\{\\s*${e}\\s*\\}\\}|\\[\\[\\s*${e}\\s*\\]\\]|\\[${e}\\]`, "gi");
             let n = 0;
-            for (const part of textParts(pkg, doc)) n += editParagraphs(pkg, part, (text) => findAll(text, re, () => value), { track, restyle: unmarkPlaceholder });
+            for (const part of textParts(pkg, doc)) n += editParagraphs(pkg, part, (para) => findAll(para.text, re, () => value), { track, restyle: unmarkPlaceholder, onFieldLost });
             if (n) lines.push(`${k} (${n}x)`);
             else missing.push(k);
           }
@@ -301,10 +304,10 @@ export async function editDocument(bytes: Uint8Array, plan: DocumentEditPlanInpu
           const plain = typeof op.text === "string" ? op.text : op.text.every((r) => typeof r === "string" || (r.bold === undefined && r.italic === undefined && Object.keys(r).length === 1)) ? op.text.map((r) => (typeof r === "string" ? r : r.text)).join("") : undefined;
           const changes = plain !== undefined && para.text.trim() ? wordChanges(para.text, plain) : null;
           if (changes) {
-            pkg.write(doc, applySplices(xml, replaceInParagraph(xml, para, changes, WORD, { track })));
+            pkg.write(doc, applySplices(xml, replaceInParagraph(xml, para, changes, WORD, { track, onFieldLost })));
             return `replaced paragraph ${q(blk.text)}${track ? ` as tracked change (${changes.length} change${changes.length === 1 ? "" : "s"} marked word by word)` : ""}`;
           }
-          const splices = replaceInParagraph(xml, para, wholeText(para.text), WORD, { track });
+          const splices = replaceInParagraph(xml, para, wholeText(para.text), WORD, { track, onFieldLost });
           const runs = (typeof op.text === "string" ? [op.text] : op.text).map((r) => {
             const run = typeof r === "string" ? { text: r } : r;
             let props = rPr.replace(/^<w:rPr\s*\/>$/, "").replace(/^<w:rPr>|<\/w:rPr>$/g, "");

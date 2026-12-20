@@ -1,6 +1,6 @@
 import { EditError, nearest } from "../errors";
 import { OfficePackage } from "../package";
-import { paragraphText, WORD, type TrackInfo } from "../runs";
+import { paragraphText, runsAround, WORD, type TrackInfo } from "../runs";
 import { trackMark } from "./blocks";
 import { applySplices, attr, descendants, escapeAttr, escapeText, kid, kids, parseXml, path, type Splice, type XmlNode } from "../xml";
 
@@ -188,14 +188,15 @@ export function addComment(pkg: OfficePackage, doc: string, op: AddCommentOp, da
   const xml = pkg.need(doc);
   const root = parseXml(xml);
   let seen = 0;
+  const texts: string[] = [];
   for (const p of descendants(root, "p")) {
     const para = paragraphText(xml, p, WORD);
+    texts.push(para.text);
     const lower = para.text.toLowerCase();
     const needle = op.on.toLowerCase();
     for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + 1)) {
       if (++seen !== op.occurrence) continue;
-      const first = para.runs[para.at[at]!.run]!.node;
-      const last = para.runs[para.at[at + needle.length - 1]!.run]!.node;
+      const [first, last] = runsAround(para, at, at + needle.length);
       // A run inside a hyperlink or an insertion: the range goes around that container, so it stays well formed.
       const outer = (n: XmlNode): XmlNode => (n.parent && n.parent !== p && n.parent.local !== "p" ? outer(n.parent) : n);
       const a = outer(first);
@@ -219,7 +220,8 @@ export function addComment(pkg: OfficePackage, doc: string, op: AddCommentOp, da
       return `comment by ${op.author} on ${JSON.stringify(op.on)}: ${JSON.stringify(op.text)}`;
     }
   }
-  throw new EditError(seen ? `"${op.on}" occurs ${seen} time${seen === 1 ? "" : "s"}; occurrence ${op.occurrence} does not exist` : `No paragraph contains "${op.on}"`);
+  if (seen) throw new EditError(`"${op.on}" occurs ${seen} time${seen === 1 ? "" : "s"}; occurrence ${op.occurrence} does not exist`);
+  throw new EditError(`No paragraph contains "${op.on}"`, nearest(op.on, texts));
 }
 
 export { attr };

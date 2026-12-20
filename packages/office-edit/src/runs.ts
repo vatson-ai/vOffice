@@ -1,11 +1,12 @@
-import { decodeXml, escapeText, inner, startTag, type Splice, type XmlNode } from "./xml";
+import { attr, decodeXml, escapeText, inner, startTag, type Splice, type XmlNode } from "./xml";
 
 // Text replacement that keeps run formatting, for WordprocessingML (`w:`) and
 // DrawingML (`a:`) paragraphs. A paragraph's text is the join of its runs;
 // a match may span runs (Word splits text at spell checks, edits and
 // bookmarks). The replacement takes the formatting of the run where the match
-// starts; every other run keeps its own. Drawings, fields and other objects
-// inside runs are never matched or removed.
+// starts; every other run keeps its own. Drawings and other objects inside runs
+// are never matched or removed. A Word field counts as its result: the codes
+// around it are not part of the text, and go only when the field goes.
 
 export interface Dialect {
   kind: "w" | "a";
@@ -28,6 +29,8 @@ interface Item {
   /** Text, or `\t`/`\n` for tab and break, or OBJECT. */
   text: string;
   isText: boolean;
+  /** Part of a field's code: no text of its own. */
+  code?: boolean;
 }
 
 interface Run {
@@ -38,9 +41,28 @@ interface Run {
   standalone?: boolean;
 }
 
+/** A Word field that begins and ends in the paragraph. */
+interface Field {
+  /** What the field does, e.g. `REF`. */
+  type: string;
+  /** The characters of its result. */
+  start: number;
+  end: number;
+  first: { run: number; item: number };
+  last: { run: number; item: number };
+  codes: Item[];
+}
+
+/** Fields whose result a person writes: it can change and the field stays. Word calculates the others again. */
+const WRITTEN = new Set(["HYPERLINK", "TOC", "FORMTEXT"]);
+/** Fields whose saved result is only the page number of the last layout. */
+const PAGE_NUMBERS = new Set(["PAGE", "NUMPAGES", "SECTION", "SECTIONPAGES", "PAGEREF"]);
+
 export interface ParagraphText {
   text: string;
   runs: Run[];
+  /** In the order they begin, so an outer field comes before the ones inside it. */
+  fields: Field[];
   /** For each character: run index and item index and offset in the item. */
   at: { run: number; item: number; offset: number }[];
 }
@@ -61,6 +83,37 @@ function runItems(xml: string, run: XmlNode, d: Dialect): { rPr?: XmlNode; items
   return { rPr, items };
 }
 
+/** Takes the codes of Word fields out of the text of `runs`; returns the fields that end where they began. */
+function readFields(xml: string, runs: readonly Run[]): Field[] {
+  const fields: Field[] = [];
+  const open: { field: Field; code: string; inCode: boolean }[] = [];
+  let pos = 0;
+  runs.forEach((r, run) =>
+    r.items.forEach((it, item) => {
+      const type = it.node.local === "fldChar" ? attr(xml, it.node, "w:fldCharType") : undefined;
+      if (type === "begin") open.push({ field: { type: "", start: pos, end: pos, first: { run, item }, last: { run, item }, codes: [] }, code: "", inCode: true });
+      const top = open[open.length - 1];
+      if (type !== undefined || it.node.local === "instrText" || open.some((f) => f.inCode)) {
+        if (top && it.node.local === "instrText") top.code += decodeXml(inner(xml, it.node));
+        it.code = true;
+        it.text = "";
+        it.isText = false;
+        for (const f of open) f.field.codes.push(it);
+      }
+      if (top && type === "separate") {
+        top.inCode = false;
+        top.field.start = pos;
+      }
+      if (top && type === "end") {
+        open.pop();
+        fields.push({ ...top.field, type: top.code.trim().split(/\s+/)[0]!.toUpperCase(), start: top.inCode ? pos : top.field.start, end: pos, last: { run, item } });
+      }
+      pos += it.text.length;
+    }),
+  );
+  return fields.sort((a, b) => a.first.run - b.first.run || a.first.item - b.first.item);
+}
+
 /** The runs of a paragraph and its text. Deleted text (tracked) is left out. */
 export function paragraphText(xml: string, p: XmlNode, d: Dialect): ParagraphText {
   const runs: Run[] = [];
@@ -75,6 +128,7 @@ export function paragraphText(xml: string, p: XmlNode, d: Dialect): ParagraphTex
     }
   };
   walk(p);
+  const fields = d.kind === "w" ? readFields(xml, runs) : [];
   let text = "";
   const at: ParagraphText["at"] = [];
   runs.forEach((r, ri) =>
@@ -83,13 +137,28 @@ export function paragraphText(xml: string, p: XmlNode, d: Dialect): ParagraphTex
       text += it.text;
     }),
   );
-  return { text, runs, at };
+  return { text, runs, fields, at };
 }
 
 export interface Match {
   start: number;
   end: number;
   replacement: string;
+}
+
+const isCalculated = (f: Field) => f.end > f.start && !WRITTEN.has(f.type);
+
+/** The match lies in a page number, whose saved text says nothing about the page a reader sees. */
+export function inPageNumber(para: ParagraphText, m: Match): boolean {
+  return para.fields.some((f) => PAGE_NUMBERS.has(f.type) && m.start >= f.start && m.end <= f.end);
+}
+
+/** The runs that hold the characters from `start` to `end`, with the whole of a calculated field they touch. */
+export function runsAround(para: ParagraphText, start: number, end: number): [XmlNode, XmlNode] {
+  const field = (i: number) => para.fields.find((f) => isCalculated(f) && i >= f.start && i < f.end);
+  const first = field(start)?.first ?? para.at[start]!;
+  const last = field(end - 1)?.last ?? para.at[end - 1]!;
+  return [para.runs[first.run]!.node, para.runs[last.run]!.node];
 }
 
 export interface TrackInfo {
@@ -106,6 +175,10 @@ export interface ReplaceOptions {
    * before it in the paragraph (else after it), or undefined when it has none.
    */
   restyle?: (rPr: string, around?: string) => string;
+  /** The whole paragraph goes: take every field along, also one without a result. */
+  deleteFields?: boolean;
+  /** Called for each field that goes because its result was replaced or deleted. */
+  onFieldLost?: (type: string, result: string) => void;
 }
 
 /** Finds matches of `find` in text; skips ones that would cut through an object. */
@@ -153,9 +226,10 @@ export function narrowMatch(text: string, m: Match, words: boolean): Match | nul
 /**
  * The changes that turn `old` into `next`, word by word, as matches on `old`:
  * kept words are not touched, so a redline marks only what changed. Null when
- * the texts share too little for that to read better than one replacement.
+ * the texts share too little (`minKept` of the words) for that to read better
+ * than one replacement.
  */
-export function wordChanges(old: string, next: string): Match[] | null {
+export function wordChanges(old: string, next: string, minKept = 0.4): Match[] | null {
   const tokens = (s: string) => s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
   const a = tokens(old);
   const b = tokens(next);
@@ -178,7 +252,7 @@ export function wordChanges(old: string, next: string): Match[] | null {
     return k;
   })();
   const words = a.filter((t) => /\S/.test(t)).length;
-  if (words && keptWords / words < 0.4) return null;
+  if (words && keptWords / words < minKept) return null;
   const out: Match[] = [];
   let pos = 0;
   let cur: Match | null = null;
@@ -214,22 +288,83 @@ export function wordChanges(old: string, next: string): Match[] | null {
   return out;
 }
 
+/** A match without the objects at its ends, which stay: new text goes next to them and takes no look from them. */
+function withoutObjects(text: string, m: Match): Match {
+  let { start, end } = m;
+  while (end > start && text[end - 1] === OBJECT) end--;
+  while (start < end && text[start] === OBJECT) start++;
+  return { ...m, start, end };
+}
+
+/**
+ * Matches grown to the whole result of each calculated field they change. Word
+ * would calculate a half-changed result again and undo the edit, so such a
+ * field is replaced by its new text.
+ */
+function growToFields(para: ParagraphText, matches: readonly Match[]): Match[] {
+  let out = [...matches];
+  const { text } = para;
+  for (const f of para.fields.filter(isCalculated)) {
+    const hits = out.filter((m) => {
+      if (m.start < m.end) return m.start < f.end && m.end > f.start;
+      // An insertion at the edge changes the result only when it continues its word ("2" to "21", not to "2(a)").
+      if (m.start === f.end) return WORD_CHAR.test(text[f.end - 1]!) && WORD_CHAR.test(m.replacement[0] ?? "");
+      if (m.start === f.start) return WORD_CHAR.test(text[f.start]!) && WORD_CHAR.test(m.replacement.at(-1) ?? "");
+      return m.start > f.start && m.start < f.end;
+    });
+    if (!hits.length) continue;
+    const start = Math.min(f.start, hits[0]!.start);
+    const end = Math.max(f.end, hits[hits.length - 1]!.end);
+    let replacement = "";
+    let at = start;
+    for (const m of hits) {
+      replacement += text.slice(at, m.start) + m.replacement;
+      at = m.end;
+    }
+    replacement += text.slice(at, end);
+    out = [...out.filter((m) => !hits.includes(m)), { start, end, replacement: replacement.replaceAll(OBJECT, "") }].sort((a, b) => a.start - b.start);
+  }
+  return out;
+}
+
+/** A match as the word changes inside it, however few words stay. */
+function shiftedChanges(text: string, m: Match): Match[] | null {
+  return wordChanges(text.slice(m.start, m.end), m.replacement, 0)?.map((c) => ({ ...c, start: c.start + m.start, end: c.end + m.start })) ?? null;
+}
+
 /** Splices for the matches (sorted, not overlapping) in one paragraph. */
 export function replaceInParagraph(xml: string, para: ParagraphText, matches: readonly Match[], d: Dialect, opts: ReplaceOptions = {}): Splice[] {
   const track = d.kind === "w" ? opts.track : undefined;
   // Text shared by a match and its replacement stays in place with its own formatting (not for placeholders, which change look).
   if (!opts.restyle) matches = matches.map((m) => narrowMatch(para.text, m, !!track)).filter((m): m is Match => m !== null);
-  if (!matches.length) return [];
+  // Around a field, only the words that change: the field stays when its result does.
+  if (!opts.restyle) matches = matches.flatMap((m) => (para.fields.some((f) => m.start < f.end && m.end > f.start) && shiftedChanges(para.text, m)) || [m]);
+  matches = growToFields(para, matches.map((m) => withoutObjects(para.text, m)));
+  if (!matches.length && !opts.deleteFields) return [];
   // Per character: deleted? Per run: insertions at a character offset.
   const deleted = new Uint8Array(para.text.length);
   const inserts = new Map<number, { item: number; offset: number; text: string; first: number }[]>();
+  for (const m of matches) for (let i = m.start; i < m.end; i++) if (para.text[i] !== OBJECT) deleted[i] = 1;
+  const lost = para.fields.filter((f) => {
+    if (opts.deleteFields) return true;
+    const result = [...deleted.subarray(f.start, f.end)].filter((_, i) => para.text[f.start + i] !== OBJECT);
+    if (!result.length || result.includes(0)) return false;
+    return !WRITTEN.has(f.type) || !matches.some((m) => m.replacement && m.start >= f.start && m.end <= f.end);
+  });
+  const lostCodes = new Set(lost.flatMap((f) => f.codes));
+  if (!opts.deleteFields) for (const f of lost) opts.onFieldLost?.(f.type, para.text.slice(f.start, f.end));
   for (const m of matches) {
-    for (let i = m.start; i < m.end; i++) deleted[i] = 1;
     if (!m.replacement) continue;
     // A pure insertion goes after the character before it (at the start: before the first one).
     if (m.start === m.end) {
       if (!para.text.length) continue;
       const after = m.start > 0;
+      const edge = para.fields.find((f) => isCalculated(f) && m.start === (after ? f.end : 0) && (after || f.start === 0));
+      if (edge) {
+        const { run, item } = after ? edge.last : edge.first;
+        inserts.set(run, [...(inserts.get(run) ?? []), { item, offset: after ? 1 : 0, text: m.replacement, first: para.at[after ? m.start - 1 : 0]!.run }]);
+        continue;
+      }
       const ch = para.at[after ? m.start - 1 : 0]!;
       const host = para.runs[ch.run]!.standalone ? findHostRun(para, { start: after ? m.start - 1 : 0, end: after ? m.start : 1, replacement: "" }) : ch;
       if (!host) continue;
@@ -239,7 +374,8 @@ export function replaceInParagraph(xml: string, para: ParagraphText, matches: re
       continue;
     }
     // Untracked: the new text goes where the match starts. Tracked: after the deleted text.
-    const ch = track ? para.at[m.end - 1]! : para.at[m.start]!;
+    const ended = track && lost.find((f) => f.end === m.end);
+    const ch = ended ? { ...ended.last, offset: 0 } : track ? para.at[m.end - 1]! : para.at[m.start]!;
     const host = para.runs[ch.run]!.standalone ? findHostRun(para, m) : ch;
     if (!host) continue;
     const list = inserts.get(host.run) ?? [];
@@ -248,6 +384,9 @@ export function replaceInParagraph(xml: string, para: ParagraphText, matches: re
   }
   const touched = new Set<number>([...inserts.keys()]);
   for (let i = 0; i < deleted.length; i++) if (deleted[i]) touched.add(para.at[i]!.run);
+  para.runs.forEach((r, ri) => {
+    if (r.items.some((it) => lostCodes.has(it))) touched.add(ri);
+  });
   const splices: Splice[] = [];
   let charBase = 0;
   const bases: number[] = [];
@@ -262,7 +401,7 @@ export function replaceInParagraph(xml: string, para: ParagraphText, matches: re
       if (deleted[bases[ri]!]) splices.push({ start: run.node.start, end: run.node.end, text: "" });
       continue;
     }
-    splices.push({ start: run.node.start, end: run.node.end, text: renderRun(xml, para, ri, bases[ri]!, deleted, inserts.get(ri) ?? [], d, opts, track) });
+    splices.push({ start: run.node.start, end: run.node.end, text: renderRun(xml, para, ri, bases[ri]!, deleted, lostCodes, inserts.get(ri) ?? [], d, opts, track) });
   }
   return splices;
 }
@@ -285,7 +424,7 @@ function findHostRun(para: ParagraphText, m: Match): { run: number; item: number
 
 type Piece = { kind: "keep" | "del"; items: { item: Item; text: string }[] } | { kind: "ins"; text: string; first: number };
 
-function renderRun(xml: string, para: ParagraphText, ri: number, base: number, deleted: Uint8Array, inserts: { item: number; offset: number; text: string; first: number }[], d: Dialect, opts: ReplaceOptions, track: TrackInfo | undefined): string {
+function renderRun(xml: string, para: ParagraphText, ri: number, base: number, deleted: Uint8Array, lostCodes: ReadonlySet<Item>, inserts: { item: number; offset: number; text: string; first: number }[], d: Dialect, opts: ReplaceOptions, track: TrackInfo | undefined): string {
   const run = para.runs[ri]!;
   const pieces: Piece[] = [];
   const push = (kind: "keep" | "del", item: Item, text: string) => {
@@ -298,6 +437,12 @@ function renderRun(xml: string, para: ParagraphText, ri: number, base: number, d
   };
   let c = base;
   run.items.forEach((item, ii) => {
+    if (item.code) {
+      for (const ins of inserts) if (ins.item === ii && ins.offset === 0) pieces.push({ kind: "ins", text: ins.text, first: ins.first });
+      push(lostCodes.has(item) ? "del" : "keep", item, "");
+      for (const ins of inserts) if (ins.item === ii && ins.offset > 0) pieces.push({ kind: "ins", text: ins.text, first: ins.first });
+      return;
+    }
     for (let o = 0; o <= item.text.length; o++) {
       for (const ins of inserts) if (ins.item === ii && ins.offset === o) pieces.push({ kind: "ins", text: ins.text, first: ins.first });
       if (o === item.text.length) break;
@@ -322,6 +467,10 @@ function renderRun(xml: string, para: ParagraphText, ri: number, base: number, d
   const itemsXml = (items: { item: Item; text: string }[], del: boolean) =>
     items
       .map(({ item, text }) => {
+        if (item.code) {
+          const code = xml.slice(item.node.start, item.node.end);
+          return del ? code.replace(/(<\/?w:)instrText\b/g, "$1delInstrText").replace(/(<\/?w:)t(?=[\s>/])/g, "$1delText") : code;
+        }
         if (item.isText) return textEl(text, del);
         if (item.text === OBJECT) return xml.slice(item.node.start, item.node.end);
         return xml.slice(item.node.start, item.node.end).repeat(text.length);

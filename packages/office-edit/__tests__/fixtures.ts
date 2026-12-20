@@ -147,6 +147,24 @@ export function reviewedDocument(): Uint8Array {
   return pkg.save().bytes;
 }
 
+/** A document with fields as Word saves them: each code and result in runs of its own. */
+export function fieldDocument(): Uint8Array {
+  const r = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+  const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const field = (code: string, result: string) => `${char("begin")}<w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>${result ? char("separate") + r(result) : ""}${char("end")}`;
+  const body = [
+    `${r("Payment under section ")}${field("REF _Ref1 \\h", "2")}${r(" is due within 30 days.")}`,
+    `${field('HYPERLINK "https://example.com/prices"', "Our price list")}${r(" has the rates.")}`,
+    `${r("Approved")}<w:r><w:rPr><w:b/></w:rPr><w:sym w:font="Wingdings" w:char="F0FC"/></w:r>${r(" by the board.")}`,
+    `${r("Page ")}${field("PAGE", "1")}${r(" of 1 file")}`,
+    `${r("Interest")}${field('XE "Interest"', "")}${r(" is 8% a year.")}`,
+    `${r("Section ")}<w:bookmarkStart w:id="1" w:name="_Ref1"/>${r("2")}<w:bookmarkEnd w:id="1"/>${r(": Payment")}`,
+  ].map((x) => `<w:p>${x}</w:p>`);
+  const pkg = new OfficePackage(handDocument());
+  pkg.write("word/document.xml", pkg.need("word/document.xml").replace(/<w:body>[\s\S]*?(?=<w:sectPr>)/, () => `<w:body>${body.join("")}`));
+  return pkg.save().bytes;
+}
+
 // Deck ----------------------------------------------------------------------------
 
 const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';

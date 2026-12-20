@@ -6,7 +6,7 @@ import { validatePackage } from "@vatsonai/office-render";
 import { EXAMPLE_DECK_SPEC } from "@vatsonai/office-spec";
 import { comparePackages, editDeck, editDocument, editWorkbook, type EditResult, type EditSuccess, type WorkbookEditPlanInput } from "../src/index";
 import { OfficePackage } from "../src/package";
-import { handDeck, handDocument, handWorkbook, reviewedDocument, tools, zipOf } from "./fixtures";
+import { fieldDocument, handDeck, handDocument, handWorkbook, reviewedDocument, tools, zipOf } from "./fixtures";
 
 // Issue 33: an edit never changes what it does not target. Runs on the example
 // files of this repository and on the hand-written files.
@@ -28,7 +28,7 @@ const examples = readdirSync(dir, { recursive: true, encoding: "utf8" })
   .map((f): [string, Uint8Array] => [basename(f), new Uint8Array(readFileSync(join(dir, f)))]);
 const built = await buildDeck(EXAMPLE_DECK_SPEC, { render: "never" });
 if (!built.ok) throw new Error(built.feedback);
-const files: [string, Uint8Array][] = [...examples, ["hand.docx", handDocument()], ["reviewed.docx", reviewedDocument()], ["hand.xlsx", handWorkbook()], ["hand.pptx", handDeck(built.bytes)]];
+const files: [string, Uint8Array][] = [...examples, ["hand.docx", handDocument()], ["reviewed.docx", reviewedDocument()], ["fields.docx", fieldDocument()], ["hand.xlsx", handWorkbook()], ["hand.pptx", handDeck(built.bytes)]];
 const ofKind = (kind: string) => files.filter(([name]) => name.endsWith(kind));
 
 /** Texts of a part that sit whole in one run and occur in it once. */
