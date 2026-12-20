@@ -337,3 +337,30 @@ describe("sheet notes at the bottom of the grid", () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe("table names the writer drops", () => {
+  it("every table name that passes the spec check is in the file", async () => {
+    const names = ["Sales", "Q1", "Q1_sales", "FY2026", "Cost2026", "XFD1", "XFE1", "R", "RC", "RCx", "R_1", "R0", "R2D2", "R2_sales", "R1048577_x", "C16384_x", "C16385_x", "C2_costs", "Region1", "TRUE", "TRUEX", "Table_Q1", "\u00c1rak"];
+    const refused: string[] = [];
+    for (const name of names) {
+      const r = await buildWorkbook({ sheets: [{ name: "Plan", cells: [], tables: [{ name, at: "A1", columns: [{ header: "Item" }, { header: "Sum" }], rows: [["a", 1]] }] }] }, { recalc: "never", evaluate: "never" });
+      if (!r.ok) {
+        refused.push(name);
+        continue;
+      }
+      const table = (await (await JSZip.loadAsync(r.bytes)).file("xl/tables/table1.xml")?.async("string")) ?? "";
+      expect(table, name).toContain(`displayName="${name}"`);
+    }
+    expect(refused).toEqual(["Q1", "FY2026", "XFD1", "R", "RC", "R0", "R2D2", "R2_sales", "C16384_x", "C2_costs", "TRUE"]);
+  });
+
+  it("a table without a name keeps clear of the named ones", async () => {
+    const table = (name?: string) => ({ ...(name ? { name } : {}), at: "A1", columns: [{ header: "Item" }, { header: "Sum" }], rows: [["a", 1]] });
+    const build = (first: string) =>
+      buildWorkbook({ sheets: [{ name: "Plan", cells: [], tables: [table(first)] }, { name: "Actual", cells: [], tables: [table()] }] }, { recalc: "never", evaluate: "never" });
+    const clash = await build("Table2");
+    expect(clash.ok).toBe(false);
+    if (!clash.ok) expect(clash.feedback).toContain('The table name "Table2" is already used by sheets[1].tables[0]');
+    expect((await build("Table1")).ok).toBe(true);
+  });
+});

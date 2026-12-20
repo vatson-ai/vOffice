@@ -48,6 +48,18 @@ const LOCALIZED_FUNCTIONS: Record<string, string> = {
 const GRID_END = `the last cell is ${formatCellRef({ row: MAX_ROWS - 1, col: MAX_COLS - 1 })}`;
 const inGrid = ({ row, col }: CellAddress) => row < MAX_ROWS && col < MAX_COLS;
 
+/**
+ * Names Excel reads as a cell or as a logical value. The writer drops such a name,
+ * and a table with it, without an error. `R2_sales` counts: it starts as an R1C1 reference.
+ */
+function nameProblem(name: string): string | null {
+  if (/^(?:TRUE|FALSE)$/i.test(name)) return "reads as a logical value in Excel";
+  const [, axis, digits] = /^([RC])(\d+)/i.exec(name) ?? [];
+  const n = Number(digits);
+  const startsAsR1C1 = axis !== undefined && n >= 1 && n <= (axis.toUpperCase() === "R" ? MAX_ROWS : MAX_COLS);
+  return startsAsR1C1 || parseCellRef(name) || /^(?:R\d*(?:C\d*)?|C\d*)$/i.test(name) ? "looks like a cell reference" : null;
+}
+
 const TEXT_NUMBER_RE =
   /^[-+]?\d{1,3}(?:[  .]\d{3})+(?:,\d+)?\s*(?:Ft|HUF|EUR|€|Kč|CZK|%)?$|^[-+]?\d+(?:[.,]\d+)?\s*(?:Ft|HUF|EUR|€|Kč|CZK|%)$/;
 
@@ -78,8 +90,10 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
       err(`${path}.name`, `Duplicate defined name "${n.name}"`);
     }
     definedNames.add(key);
-    if (parseCellRef(n.name) || /^(?:R\d*(?:C\d*)?|C\d*)$/i.test(n.name)) {
-      err(`${path}.name`, `"${n.name}" looks like a cell reference; pick a name that does not, such as "${n.name}_value" or "Rate"`);
+    const problem = nameProblem(n.name);
+    if (problem) {
+      const longer = `${n.name}_value`;
+      err(`${path}.name`, `"${n.name}" ${problem}; pick a name that does not, such as "${nameProblem(longer) ? `Value_${n.name}` : longer}" or "Rate"`);
     }
     const target = parseQualifiedRange(n.ref);
     if (!target) {
@@ -90,6 +104,24 @@ export function checkWorkbookSpec(spec: WorkbookSpec): SpecIssue[] {
       err(`${path}.ref`, `Sheet "${target.sheet}" does not exist; the sheets are: ${sheetList()}`);
     }
   });
+
+  // A table without a name is written as Table1, Table2, ... by its position in the workbook.
+  const tables = spec.sheets.flatMap((sheet, si) => (sheet.tables ?? []).map((table, ti) => ({ name: table.name, path: `sheets[${si}].tables[${ti}]` })));
+  const tableNames = new Map<string, string>(tables.flatMap((t, i) => (t.name ? [] : [[`table${i + 1}`, t.path] as const])));
+  for (const { name, path } of tables) {
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const problem = nameProblem(name);
+    const other = tableNames.get(key);
+    if (problem) {
+      err(`${path}.name`, `"${name}" ${problem}; pick another table name, such as "Table_${name}", and use it in the formulas too`);
+    } else if (other) {
+      err(`${path}.name`, `The table name "${name}" is already used by ${other} (names are case-insensitive)`);
+    } else if (definedNames.has(key)) {
+      err(`${path}.name`, `The table name "${name}" is already a defined name in names; give one of them another name`);
+    }
+    if (!other) tableNames.set(key, path);
+  }
 
   const checkRange = (path: string, ref: string, ownSheet: string): QualifiedOk | null => {
     const r = parseQualifiedRange(ref);

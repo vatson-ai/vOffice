@@ -199,6 +199,38 @@ describe("WorkbookSpec", () => {
     }
   });
 
+  const namedTable = (name?: string, at = "D1") => ({ ...(name ? { name } : {}), at, columns: [{ header: "a" }, { header: "b" }], rows: [[1, 2]] });
+
+  it.each(["Q1", "FY2026", "r1", "R", "C5", "R1C1", "R2D2", "R2_sales", "C2_costs", "TRUE", "false"])("refuses the table name and the defined name %s, which the file would lose", (name) => {
+    const table = errors(issuesOf(onSheet({ tables: [namedTable(name)] })));
+    expect(table.map((e) => e.path)).toEqual(["sheets[0].tables[0].name"]);
+    expect(table[0]!.message).toContain(`"${name}"`);
+    const cell = { name: "S", cells: [{ ref: "A1", value: 1 }] };
+    const defined = errors(issuesOf(parseWorkbookSpec({ sheets: [cell], names: [{ name, ref: "S!$A$1" }] })));
+    expect(defined.map((e) => e.path)).toEqual(["names[0].name"]);
+    // The name it suggests must pass the same check.
+    const [, tableFix] = /such as "([^"]+)"/.exec(table[0]!.message)!;
+    const [, nameFix] = /such as "([^"]+)"/.exec(defined[0]!.message)!;
+    expect(issuesOf(onSheet({ tables: [namedTable(tableFix)] }))).toEqual([]);
+    expect(issuesOf(parseWorkbookSpec({ sheets: [cell], names: [{ name: nameFix!, ref: "S!$A$1" }] }))).toEqual([]);
+  });
+
+  it("accepts table names that only start like a cell reference", () => {
+    for (const name of ["Sales", "Q1_sales", "Region1", "Cost2026", "R_1", "RCx", "TRUEX", "Árak"]) {
+      expect(issuesOf(onSheet({ tables: [namedTable(name)] }))).toEqual([]);
+    }
+  });
+
+  it("refuses a table name that is already in use", () => {
+    const sheet = (name: string, tables: object[]) => ({ name, cells: [{ ref: "A1", value: 1 }], tables });
+    const paths = (spec: object) => errors(issuesOf(parseWorkbookSpec(spec))).map((e) => e.path);
+    expect(paths({ sheets: [sheet("S", [namedTable("Sales")]), sheet("T", [namedTable("sales")])] })).toEqual(["sheets[1].tables[0].name"]);
+    expect(paths({ sheets: [sheet("S", [namedTable("Sales")])], names: [{ name: "Sales", ref: "S!$A$1" }] })).toEqual(["sheets[0].tables[0].name"]);
+    // A table without a name gets Table1, Table2, ... by its position in the workbook.
+    expect(paths({ sheets: [sheet("S", [namedTable("Table2")]), sheet("T", [namedTable()])] })).toEqual(["sheets[0].tables[0].name"]);
+    expect(paths({ sheets: [sheet("S", [namedTable("Table1")]), sheet("T", [namedTable()])] })).toEqual([]);
+  });
+
   it("first-call errors from the runs show the shape that fixes them", () => {
     const r = parseWorkbookSpec({
       names: [{ name: "N1", ref: "S!$B$2" }],
