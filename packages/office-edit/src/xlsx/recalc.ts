@@ -1,6 +1,6 @@
 import { findOfficeTools, recalcWorkbook, type FormulaError, type OfficeTools } from "@vatsonai/office-render";
 import { OfficePackage } from "../package";
-import { formatRef, rangeCells, splitSheetRef } from "../refs";
+import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
 
@@ -43,36 +43,95 @@ function formulaValues(bytes: Uint8Array): Map<string, Map<string, { t: string; 
   return out;
 }
 
-/** Writes changed formula results into the sheets; returns the count. */
-function applyValues(book: Book, values: Map<string, Map<string, { t: string; v: string }>>): number {
-  let updated = 0;
+type Values = ReturnType<typeof formulaValues>;
+
+interface ValueChange {
+  sheet: string;
+  part: string;
+  ref: string;
+  formula: string;
+  /** The result in the file; undefined when the cell has none. */
+  saved?: string;
+  /** The recalculation turned a saved good result into this error. */
+  error?: string;
+  splice: Splice;
+}
+
+/** LibreOffice writes 15 significant digits where Excel writes 17. */
+const sameNumber = (a: string, b: string): boolean => Number(a) === Number(b) || Number(a).toPrecision(15) === Number(b).toPrecision(15);
+
+/** The formula cells whose saved result differs from the recalculated one. */
+function changedValues(book: Book, values: Values): ValueChange[] {
+  const out: ValueChange[] = [];
   for (const s of book.sheets()) {
     const fresh = values.get(s.name.toLowerCase());
     if (!fresh) continue;
     const xml = book.pkg.need(s.part);
     const data = path(parseXml(xml), "worksheet", "sheetData");
-    const splices: Splice[] = [];
     for (const row of data ? kids(data, "row") : [])
       for (const c of kids(row, "c")) {
         const f = kid(c, "f");
         if (!f) continue;
-        const want = fresh.get(attr(xml, c, "r") ?? "");
+        const ref = attr(xml, c, "r") ?? "";
+        const want = fresh.get(ref);
         if (!want) continue;
         const v = kid(c, "v");
         const t = attr(xml, c, "t") ?? "n";
-        const have = v ? decodeXml(inner(xml, v)) : undefined;
-        if (have === want.v && t === want.t) continue;
-        if (have !== undefined && t === want.t && want.t === "n" && Number(have) === Number(want.v)) continue;
+        const saved = v ? decodeXml(inner(xml, v)) : undefined;
+        if (saved === want.v && t === want.t) continue;
+        if (saved !== undefined && t === want.t && want.t === "n" && sameNumber(saved, want.v)) continue;
         const tag = withAttr(startTag(xml, c), "t", want.t === "n" ? undefined : want.t);
         const vName = f.name.replace(/f$/, "v");
         const body = `${xml.slice(f.start, f.end)}<${vName}>${escapeText(want.v)}</${vName}>`;
         const rest = v ? xml.slice(v.end, c.closeStart) : xml.slice(f.end, c.closeStart);
-        splices.push({ start: c.start, end: c.end, text: `${tag}${body}${rest}</${c.name}>` });
-        updated++;
+        out.push({
+          sheet: s.name,
+          part: s.part,
+          ref,
+          formula: decodeXml(inner(xml, f)),
+          saved,
+          ...(saved !== undefined && t !== "e" && want.t === "e" ? { error: want.v } : {}),
+          splice: { start: c.start, end: c.end, text: `${tag}${body}${rest}</${c.name}>` },
+        });
       }
-    if (splices.length) book.pkg.write(s.part, applySplices(xml, splices));
   }
-  return updated;
+  return out;
+}
+
+function applyValues(book: Book, changes: readonly ValueChange[]): void {
+  for (const part of new Set(changes.map((c) => c.part))) {
+    book.pkg.write(part, applySplices(book.pkg.need(part), changes.filter((c) => c.part === part).map((c) => c.splice)));
+  }
+}
+
+/** An op that moves cells, for tracing a cell back to its place in the file before the edit. */
+export type CellMove =
+  | { kind: "insert" | "delete"; sheet: string; at: number; count: number }
+  | { kind: "rename"; from: string; to: string }
+  | { kind: "add"; sheet: string };
+
+/** Where a cell was before the moves; null when the edit made it. */
+function originOf(sheet: string, ref: string, moves: readonly CellMove[]): { sheet: string; ref: string } | null {
+  let name = sheet.toLowerCase();
+  const pos = { ...parseRef(ref)! };
+  for (const m of [...moves].reverse()) {
+    if (m.kind === "rename") {
+      if (m.to.toLowerCase() === name) name = m.from.toLowerCase();
+    } else if (m.sheet.toLowerCase() === name) {
+      if (m.kind === "add") return null;
+      if (pos.row < m.at) continue;
+      if (m.kind === "delete") pos.row += m.count;
+      else if (pos.row < m.at + m.count) return null;
+      else pos.row -= m.count;
+    }
+  }
+  return { sheet: name, ref: formatRef(pos) };
+}
+
+/** True when the workbook itself says its saved results may be out of date. */
+function asksFullCalc(book: Book): boolean {
+  const calc = path(parseXml(book.workbookXml), "workbook", "calcPr");
+  return !!calc && ["1", "true"].includes(attr(book.workbookXml, calc, "fullCalcOnLoad") ?? "");
 }
 
 /** Sets fullCalcOnLoad so Excel recalculates when it opens the file. */
@@ -102,7 +161,13 @@ export function dropCalcChain(book: Book): void {
   book.pkg.removeOverride(chain.name);
 }
 
-export async function recalc(book: Book, mode: "auto" | "never", tools?: OfficeTools | null): Promise<RecalcReport> {
+/** The file before the edit, and the ops since then that moved cells. */
+export interface BeforeEdit {
+  bytes: Uint8Array;
+  moves: readonly CellMove[];
+}
+
+export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTools | null | undefined, before: BeforeEdit): Promise<RecalcReport> {
   const found = mode === "never" ? null : tools === undefined ? findOfficeTools() : tools;
   if (!found) {
     markFullCalc(book);
@@ -110,8 +175,33 @@ export async function recalc(book: Book, mode: "auto" | "never", tools?: OfficeT
   }
   const { bytes } = book.pkg.save();
   const result = await recalcWorkbook(bytes, { tools: found });
-  const updated = applyValues(book, formulaValues(result.bytes));
-  return { by: "libreoffice", updated, errors: result.errors };
+  const changes = changedValues(book, formulaValues(result.bytes));
+  // Add-ins, LAMBDA, cube and pivot functions fail in LibreOffice but not in Excel. A cell that
+  // already failed here before the edit says nothing about the edit, so its saved result stays.
+  const outdated = asksFullCalc(book);
+  const suspects = changes.filter(
+    (c) => c.error && !c.formula.includes("#REF!") && !(outdated && (Number(c.saved) === 0 || ["#DIV/0!", "#N/A", "#NUM!"].includes(c.error))),
+  );
+  const kept = new Set<ValueChange>();
+  if (suspects.length) {
+    const old = formulaValues((await recalcWorkbook(before.bytes, { tools: found })).bytes);
+    for (const c of suspects) {
+      const at = originOf(c.sheet, c.ref, before.moves);
+      if (at && old.get(at.sheet)?.get(at.ref)?.t === "e") kept.add(c);
+    }
+  }
+  const applied = changes.filter((c) => !kept.has(c));
+  applyValues(book, applied);
+  if (!kept.size) return { by: "libreoffice", updated: applied.length, errors: result.errors };
+  markFullCalc(book);
+  const names = [...kept].map((c) => `'${c.sheet}'!${c.ref}`);
+  const isKept = new Set(names);
+  return {
+    by: "libreoffice",
+    updated: applied.length,
+    errors: result.errors.filter((e) => !isKept.has(`'${e.sheet}'!${e.ref}`)),
+    note: `LibreOffice cannot compute ${kept.size} formula${kept.size === 1 ? "" : "s"} (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}), so the saved results were kept. They can be out of date until Excel recalculates on open.`,
+  };
 }
 
 /** Rebuilds chart caches from the cells they point at; returns the count of caches changed. */

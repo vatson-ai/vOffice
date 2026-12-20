@@ -1,0 +1,151 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildDeck } from "@vatsonai/office-compile";
+import { EXAMPLE_DECK_SPEC } from "@vatsonai/office-spec";
+import { comparePackages, editDeck, editDocument, editWorkbook, type EditResult, type EditSuccess, type WorkbookEditPlanInput } from "../src/index";
+import { OfficePackage } from "../src/package";
+import { handDeck, handDocument, handWorkbook, tools, zipOf } from "./fixtures";
+
+// Issue 33: an edit never changes what it does not target. Runs on the example
+// files of this repository and on the hand-written files.
+
+const withLibreOffice = it.skipIf(!tools);
+
+function ok(r: EditResult): EditSuccess & { bytes: Uint8Array } {
+  if (!r.ok) throw new Error(`${r.error} | candidates: ${r.candidates.join("; ")}`);
+  return r as EditSuccess & { bytes: Uint8Array };
+}
+
+const part = (bytes: Uint8Array, name: string) => new OfficePackage(bytes).need(name);
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../examples/files");
+const examples = readdirSync(dir, { recursive: true, encoding: "utf8" })
+  .filter((f) => /\.(docx|xlsx|pptx)$/.test(f))
+  .sort()
+  .map((f): [string, Uint8Array] => [basename(f), new Uint8Array(readFileSync(join(dir, f)))]);
+const built = await buildDeck(EXAMPLE_DECK_SPEC, { render: "never" });
+if (!built.ok) throw new Error(built.feedback);
+const files: [string, Uint8Array][] = [...examples, ["hand.docx", handDocument()], ["hand.xlsx", handWorkbook()], ["hand.pptx", handDeck(built.bytes)]];
+const ofKind = (kind: string) => files.filter(([name]) => name.endsWith(kind));
+
+/** Texts of a part that sit whole in one run and occur in it once. */
+function uniqueTexts(xml: string, tag: string): string[] {
+  const all = [...xml.matchAll(new RegExp(`<${tag}(?: [^>]*)?>([^<&]+)</${tag}>`, "g"))].map((m) => m[1]!.trim());
+  return all.filter((t) => t.length > 8 && !/[[\]{}]/.test(t) && xml.split(t).length === 2);
+}
+
+describe("an edit changes only its target", () => {
+  it("has files of every kind", () => {
+    for (const kind of ["docx", "xlsx", "pptx"]) expect(ofKind(kind).length).toBeGreaterThan(1);
+  });
+
+  it.each(files)("%s: saving without an edit gives the same bytes", (_name, src) => {
+    expect(same(new OfficePackage(src).save().bytes, src)).toBe(true);
+  });
+
+  it.each(ofKind("docx"))("%s: a replaced text changes that text and nothing else", async (_name, src) => {
+    const xml = part(src, "word/document.xml");
+    const find = uniqueTexts(xml, "w:t").at(-1)!;
+    expect(same(ok(await editDocument(src, { ops: [{ op: "replace_text", find, replace: find }] })).bytes, src)).toBe(true);
+    const r = ok(await editDocument(src, { ops: [{ op: "replace_text", find, replace: "Zebra" }] }));
+    expect(comparePackages(src, r.bytes)).toMatchObject({ changed: ["word/document.xml"], added: [], removed: [], recompressed: [] });
+    const plain = (s: string) => s.replace(/<w:t xml:space="preserve">/g, "<w:t>");
+    expect(plain(part(r.bytes, "word/document.xml"))).toBe(plain(xml.replace(find, "Zebra")));
+  });
+
+  it.each(ofKind("pptx"))("%s: a replaced text changes that text and nothing else", async (_name, src) => {
+    const name = "ppt/slides/slide2.xml";
+    const xml = part(src, name);
+    const find = uniqueTexts(xml, "a:t")[0]!;
+    expect(same(ok(await editDeck(src, { ops: [{ op: "replace_text", slide: 2, find, replace: find }] })).bytes, src)).toBe(true);
+    const r = ok(await editDeck(src, { ops: [{ op: "replace_text", slide: 2, find, replace: "Zebra" }] }));
+    expect(comparePackages(src, r.bytes)).toMatchObject({ changed: [name], added: [], removed: [], recompressed: [] });
+    expect(part(r.bytes, name)).toBe(xml.replace(find, "Zebra"));
+  });
+
+  withLibreOffice.each(ofKind("xlsx"))("%s: a number in a free cell leaves every other cell alone", async (_name, src) => {
+    const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: new OfficePackage(src).need("xl/workbook.xml").match(/<sheet [^>]*?name="([^"]*)"/)![1]!, ref: "AZ1", value: 7 }] }));
+    const name = "xl/worksheets/sheet1.xml";
+    const cells = (xml: string) => (xml.match(/<c r="[^>]*?(?:\/>|>.*?<\/c>)/gs) ?? []).filter((c) => !c.startsWith('<c r="AZ1"'));
+    expect(cells(part(r.bytes, name))).toEqual(cells(part(src, name)));
+    expect(comparePackages(src, r.bytes).changed.filter((n) => /worksheets|charts|drawings|tables|styles/.test(n))).toEqual([name]);
+  });
+});
+
+// A workbook saved by Excel with results that LibreOffice cannot work out.
+const FOREIGN: [string, string, string][] = [
+  ["A2", "MYADDIN(Input!B1)", "42"],
+  ["A3", "_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1)(Input!B1)", "3"],
+  ["A4", 'CUBEVALUE("ThisWorkbookDataModel","[Measures].[Sales]")', "1234"],
+  ["A5", 'GETPIVOTDATA("Sales",$H$1)', "99"],
+  ["A6", "A2+1", "43"],
+];
+
+function foreignWorkbook(extra = "", calcPr = '<calcPr calcId="191029"/>'): Uint8Array {
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const P = "http://schemas.openxmlformats.org/package/2006";
+  const T = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+  const rows = FOREIGN.map(([ref, f, v]) => `<row r="${ref.slice(1)}"><c r="${ref}"><f>${f}</f><v>${v}</v></c></row>`).join("");
+  return zipOf({
+    "[Content_Types].xml": `${X}<Types xmlns="${P}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="${T}.worksheet+xml"/></Types>`,
+    "_rels/.rels": `${X}<Relationships xmlns="${P}/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `${X}<workbook xmlns="${S}" xmlns:r="${R}"><sheets><sheet name="Input" sheetId="1" r:id="rId1"/><sheet name="Calc" sheetId="2" r:id="rId2"/></sheets>${calcPr}</workbook>`,
+    "xl/_rels/workbook.xml.rels": `${X}<Relationships xmlns="${P}/relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `${X}<worksheet xmlns="${S}"><sheetData><row r="1"><c r="B1"><v>2</v></c><c r="C1"><v>5</v></c></row></sheetData></worksheet>`,
+    "xl/worksheets/sheet2.xml": `${X}<worksheet xmlns="${S}"><sheetData>${rows}${extra}</sheetData></worksheet>`,
+  });
+}
+
+describe("recalculation keeps results that LibreOffice cannot compute", () => {
+  const edit = async (src: Uint8Array, ops: WorkbookEditPlanInput["ops"]) => ok(await editWorkbook(src, { ops }));
+  const calc = (bytes: Uint8Array) => part(bytes, "xl/worksheets/sheet2.xml");
+  const free = { op: "set_cell", sheet: "Input", ref: "D1", value: 1 } as const;
+
+  withLibreOffice("keeps them, says so and asks Excel to recalculate", async () => {
+    const src = foreignWorkbook();
+    const r = await edit(src, [free]);
+    expect(calc(r.bytes)).toBe(calc(src));
+    expect(part(r.bytes, "xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toMatch(/LibreOffice cannot compute 5 formulas .*'Calc'!A2.*saved results were kept/);
+    // The flag this edit leaves behind does not cost the next edit those results.
+    expect(calc((await edit(r.bytes, [{ ...free, value: 2 }])).bytes)).toBe(calc(src));
+  });
+
+  withLibreOffice("follows them through inserted and deleted rows and a renamed sheet", async () => {
+    const r = await edit(foreignWorkbook(), [
+      { op: "insert_rows", sheet: "Calc", before: 2, count: 3, copyStyle: false },
+      { op: "delete_rows", sheet: "Calc", row: 3 },
+      { op: "rename_sheet", sheet: "Calc", to: "Model" },
+    ]);
+    const xml = calc(r.bytes);
+    for (const [ref, , v] of FOREIGN) expect(xml).toMatch(new RegExp(`<c r="A${Number(ref.slice(1)) + 2}"><f>[^<]*</f><v>${v}</v></c>`));
+  });
+
+  withLibreOffice("still shows an error that the edit causes", async () => {
+    const r = await edit(foreignWorkbook('<row r="9"><c r="A9"><f>10/Input!C1</f><v>2</v></c></row>'), [{ op: "set_cell", sheet: "Input", ref: "C1", value: 0 }]);
+    expect(calc(r.bytes)).toContain('<c r="A9" t="e"><f>10/Input!C1</f><v>#DIV/0!</v></c>');
+    expect(calc(r.bytes)).toContain("<v>1234</v>");
+    expect(r.warnings.join("\n")).toContain("'Calc'!A9 =10/Input!C1 evaluates to #DIV/0!");
+  });
+
+  withLibreOffice("does not keep the result of a formula that lost a cell it reads", async () => {
+    const r = await edit(foreignWorkbook(), [{ op: "delete_rows", sheet: "Calc", row: 1 }]);
+    expect(calc(r.bytes)).toContain('<c r="A4" t="e"><f>GETPIVOTDATA("Sales",#REF!)</f>');
+    expect(calc(r.bytes)).toContain('<c r="A1"><f>MYADDIN(Input!B1)</f><v>42</v></c>');
+  });
+
+  withLibreOffice("does not take a placeholder 0 for a result", async () => {
+    const r = await edit(foreignWorkbook('<row r="9"><c r="A9"><f>NOSUCH(1)</f><v>0</v></c></row>', '<calcPr fullCalcOnLoad="1"/>'), [free]);
+    expect(calc(r.bytes)).toContain('<c r="A9" t="e"><f>NOSUCH(1)</f><v>#NAME?</v></c>');
+  });
+
+  withLibreOffice("keeps the digits Excel saved when the result is the same", async () => {
+    const src = foreignWorkbook('<row r="9"><c r="A9"><f>1/3</f><v>0.33333333333333331</v></c><c r="B9"><f>0.1+0.2</f><v>0.30000000000000004</v></c></row>');
+    expect(calc((await edit(src, [free])).bytes)).toBe(calc(src));
+  });
+});

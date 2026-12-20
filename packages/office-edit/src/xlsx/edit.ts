@@ -7,7 +7,7 @@ import { parsePlan, q, runOps, type EditOptions, type EditResult } from "../resu
 import { ZipError } from "../zip";
 import { Book } from "./book";
 import { findRow, needSheet, resolveCell, translateFormula, writeCell } from "./cells";
-import { dropCalcChain, recalc, refreshChartCaches } from "./recalc";
+import { dropCalcChain, recalc, refreshChartCaches, type CellMove } from "./recalc";
 import { applyRowOp, copyRowStyle } from "./rows";
 import { updateWorkbookChart } from "./charts";
 import { addSheet, renameSheet } from "./sheets";
@@ -37,6 +37,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
   const refErrors = () => new Map(book.sheets().map((s) => [s.name, (pkg.need(s.part).match(/#REF!/g) ?? []).length]));
   const refsBefore = refErrors();
   const touched = new Set<string>();
+  const moves: CellMove[] = [];
   let formulasChanged = false;
   let chartsChanged = false;
   const failed = await runOps(
@@ -92,6 +93,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           // A line added under the last line of a block with a total (or of a table) joins the block.
           const grow = insertJoinsBlock(book, sheet, at);
           const report = applyRowOp(book, sheet, { kind: "insert", at, count, grow });
+          moves.push({ kind: "insert", sheet: sheet.name, at, count });
           if (op.copyStyle) copyRowStyle(book, sheet, at - 1, at, count);
           const startCol = op.startColumn ? colToNum(op.startColumn) : 1;
           (op.values ?? []).slice(0, count).forEach((row, i) =>
@@ -134,6 +136,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
           const sheet = needSheet(book, op.sheet);
           const at = findRow(book, sheet, op.row);
           const report = applyRowOp(book, sheet, { kind: "delete", at, count: op.count });
+          moves.push({ kind: "delete", sheet: sheet.name, at, count: op.count });
           touched.add(sheet.name.toLowerCase());
           formulasChanged = true;
           if (report.removed.length) warnings.push(`Deleting rows ${at}-${at + op.count - 1} on '${sheet.name}' removed: ${report.removed.join(", ")}`);
@@ -141,6 +144,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
         }
         case "add_sheet": {
           await addSheet(book, op.sheet, op.position);
+          moves.push({ kind: "add", sheet: op.sheet.name });
           touched.add(op.sheet.name.toLowerCase());
           formulasChanged = true;
           return `added sheet ${q(op.sheet.name)}${op.position ? ` at tab ${op.position}` : ""}`;
@@ -154,6 +158,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
         case "rename_sheet": {
           const sheet = needSheet(book, op.sheet);
           const n = renameSheet(book, sheet, op.to);
+          moves.push({ kind: "rename", from: sheet.name, to: op.to });
           touched.add(op.to.toLowerCase());
           formulasChanged = true;
           return `renamed sheet ${q(sheet.name)} to ${q(op.to)}; ${n} formula part${n === 1 ? "" : "s"} updated`;
@@ -166,7 +171,7 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
 
   if (formulasChanged) dropCalcChain(book);
   // A chart-only edit changes no cell: nothing to recalculate.
-  const r = formulasChanged || !chartsChanged ? await recalc(book, parsed.plan.recalc, opts.tools) : { by: null, updated: 0, errors: [], note: undefined };
+  const r = formulasChanged || !chartsChanged ? await recalc(book, parsed.plan.recalc, opts.tools, { bytes, moves }) : { by: null, updated: 0, errors: [], note: undefined };
   if (r.note) warnings.push(r.note);
   if (r.by) changes.push(`recalculated with LibreOffice: ${r.updated} cached formula result${r.updated === 1 ? "" : "s"} updated`);
   for (const e of r.errors.slice(0, 10)) warnings.push(`'${e.sheet}'!${e.ref}${e.formula ? ` =${e.formula}` : ""} evaluates to ${e.error}`);

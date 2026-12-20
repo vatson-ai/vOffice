@@ -55,7 +55,9 @@ else console.log(result.error, result.candidates); // 'No row labelled "Marketin
 - `set_column_width`: width in characters for a column or a range.
 - After the ops, formulas are recalculated with LibreOffice when it is
   installed and only the cached values are copied back; otherwise the file asks
-  Excel to recalculate on open. Chart caches over edited sheets are refreshed.
+  Excel to recalculate on open. A formula that LibreOffice cannot compute (an
+  add-in, LAMBDA, a cube function) keeps the result it had, with a warning.
+  Chart caches over edited sheets are refreshed.
 
 **Documents** (`editDocument`)
 
