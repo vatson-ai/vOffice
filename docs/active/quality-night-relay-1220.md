@@ -44,6 +44,8 @@
 
 ## Health
 
+After this table, `cc3c930` landed. Its full `pnpm verify` is still open: run it first, and check that the office-edit tests pass.
+
 2026-12-20, 15:24, at `8c9516c`: all five local gates are green, run one at a time on Node 26.8.1 (the repository asks for Node 24; CI runs 22 and 24).
 
 | Gate | Result |
@@ -99,7 +101,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 
 Ordered by value, best first. R numbers are the items in [the first quality relay](office-agent-quality-relay.md#backlog), which has the detail. Tick the item there too when it is done.
 
-- [ ] A remark right of a formula without a number format touches the figure. Seen: `C4` is `=C2+C3`, `D4` is a remark, and the print reads "12800Plan figures". Right of a typed number the remark gets an indent; `isFigureCell` in `xlsx/compile.ts` does not count such a formula as a figure. Use the computed value if it is known at that point; a formula can also return text.
+- [ ] A remark right of a formula that may give text (`=C2`, `IF`, `INDEX`, `VLOOKUP`) still touches the figure when the result is a number. `givesNumber` in `xlsx/compile.ts` leaves these alone, because the result is not known at that point. A lone reference could follow its cell.
 - [ ] Notes still print alone on the last page of a longer sheet. Seen: a two-column table of 88 rows at A1 with three short notes prints 3 pages, the last with only the notes. A fit to one page is too small here; try a fit to one page fewer (`setPrintFitToPages(1, n)`) when only the notes spill, or a page break that takes the last rows along.
 - [ ] A pie with thin slices and long legend names is small in a narrow frame. Seen: 4:3, a key figure beside it and "Wholesale and distribution" in the legend give a pie about 1.8 inches wide. `outsideShares` in `pptx/round-chart.ts` keeps room for the longest name on one line, but the program wraps it. Compare with the render before `9572bfd` first.
 - [ ] Excel titles of 13 pt and more still run on one line past the page (`TITLE_PT` in `xlsx/geometry.ts`). Render one first and see how small the print gets.
@@ -126,18 +128,19 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 The last five. Older ones are one line each under "Landed".
 
-For each of them `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in Excel itself. The notes on `validate:ooxml --tests` are from the time of each change; it passed for the whole branch at `8c9516c`, but it does not see edited files.
+For each of them except `cc3c930`, `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The tests that show each fault failed before its fix; a few others guard what must not change. None was checked in Excel itself. The notes on `validate:ooxml --tests` are from the time of each change; it passed for the whole branch at `8c9516c`, but it does not see edited files.
 
-- 91296dd Excel pies and doughnuts show percent shares, by default with at most 8 slices. Before, they had no labels and `showValues: true` did nothing. The text is dark on a white box, so it reads on every slice. LibreOffice moves thin shares of a pie outside, clear of each other. A doughnut hides shares under 3%, through the number format. All five new tests failed first; one was then rewritten, because the engine leaves out the default `bestFit`. Sixteen charts rendered and looked at. All gates exit 0, `validate:ooxml --tests` too (1659 files, 0 errors). A pie from a template was not rendered.
 - 1050ccc Side-by-side bars in Excel charts start with the first series. Before, "Plan" stood above "Revenue", and `update_chart` with the series Revenue and Forecast gave Revenue the colour of Plan, because the file had the series in reverse. All three tests failed first; one is an old render test whose expected legend order in LibreOffice is now "Actual, Budget". Four charts rendered before and after: bars follow the table, stacked bars are unchanged, the LibreOffice legend runs backwards. All gates exit 0, `validate:ooxml --tests` too (1641 files, 0 errors).
 - 372926a Short cells start at the top beside a wrapped remark in Excel. Before, "Late supply" and "Operations" stood beside the last of six remark lines. It also covers remarks that the spec wraps, and table cells beside one. An indent lost by top alignment ("90second source") is back. Five of six new tests failed first; the sixth guards headers and statement rows. Four sheets rendered before and after. All gates exit 0, `validate:ooxml --tests` too (1676 files, 0 errors).
 - 7670ecd A page edge no longer cuts an Excel chart in the print. Before, eight pies under a table printed with the second row cut in half, and two of three other sheets had a cut chart. The break goes above the chart, its heading and the charts beside it. An edit that adds or deletes rows keeps the break over its row; before, deleting the empty row above lost it. Six of seven new compile tests failed without the fix, and so did the edit test; the seventh guards sheets that need no break. Four sheets rendered before and after on A4, and after on Letter. All gates exit 0, `validate:ooxml --tests` too (1688 files, 0 errors), and an edited copy passes the schema check.
 - 07342e3 A dynamic array in an edited workbook takes the size of its new result. Before, a `FILTER` with two rows left saved `#N/A` in the spare cell and the total. With one row left it repeated the value in every cell: a total of 900 instead of 300, without a warning. It also grows again, but never over a cell in use. Three of the first four tests failed first, one of them through a fault in its fixture, now corrected. The two tests for growth came with the code; a separate run had shown that fault. One of three edited sheets rendered before and after. `pnpm verify`, `pnpm scorecard` and the docs check exit 0. The three edited files pass the schema check; `validate:ooxml --tests` was not run then, because it does not see edited files.
+- cc3c930 A remark right of a sum without a number format no longer touches it ("12800Plan figures"), and the header above such a formula sits right. Only formulas that can give nothing but a number count. The first new test failed first; the second guards formulas that can give text. One sheet rendered before and after. Tests of office-compile and eve-office, the scorecard and the docs check exit 0. **`pnpm verify` did not finish:** a time limit of 230 seconds stopped it in the office-edit tests, with no failure until then. `validate:ooxml --tests` was not run.
 
 ## Landed
 
 The five commits in the log above have landed too.
 
+- 91296dd Excel pies and doughnuts show percent shares.
 - 20661b9 Excel charts keep the sign of bars under zero, with names clear of the bars and the deck colours.
 - 220bcde Charts that read a defined name or a list of ranges are refreshed by a workbook edit.
 - 7fd6c35 Charts over results on another sheet are refreshed by a workbook edit, and keep numbers that were lost before.
