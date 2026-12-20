@@ -189,10 +189,12 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
   if (valuesChanged) dropCalcChain(book);
   // Styles, column widths and chart edits change no value. A recalculation would only replace saved results
   // on cells the plan did not name (TODAY(), or what LibreOffice computes differently).
-  const r = valuesChanged || (!chartsChanged && lacksResults(book)) ? await recalc(book, parsed.plan.recalc, opts.tools, { bytes, moves }) : { by: null, updated: 0, errors: [], note: undefined };
+  const r = valuesChanged || (!chartsChanged && lacksResults(book)) ? await recalc(book, parsed.plan.recalc, opts.tools, { bytes, moves }) : { by: null, updated: 0, sheets: [], errors: [], note: undefined };
   if (r.note) warnings.push(r.note);
   if (r.by) changes.push(`recalculated with LibreOffice: ${r.updated} cached formula result${r.updated === 1 ? "" : "s"} updated`);
   for (const e of r.errors.slice(0, 10)) warnings.push(`'${e.sheet}'!${e.ref}${e.formula ? ` =${e.formula}` : ""} evaluates to ${e.error}`);
+  // A chart also goes stale when its numbers rest on an edited cell of another sheet.
+  for (const s of r.sheets) touched.add(s.toLowerCase());
   const charts = refreshChartCaches(book, touched);
   if (charts) changes.push(`${charts} chart cache${charts === 1 ? "" : "s"} refreshed`);
   // A #REF! a row delete left behind is worth a warning even without a recalc.

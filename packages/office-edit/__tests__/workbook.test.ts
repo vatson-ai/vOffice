@@ -366,3 +366,52 @@ describe("update_chart on a workbook chart", () => {
     if (!r.ok) expect(r.candidates.join(" ")).toContain("Website visits per month");
   });
 });
+
+describe("charts over results that an edit on another sheet changes", () => {
+  const X = "xl/charts/chart1.xml";
+  const numbers = (bytes: Uint8Array, name: string) => [...part(bytes, name).matchAll(/<c:numCache>.*?<\/c:numCache>/gs)].map((m) => [...m[0].matchAll(/<c:v>([^<]*)/g)].map((v) => v[1]));
+  const chart = (title: string, sheet: string) => ({ type: "bar", title, anchor: "E2", categories: `${sheet}!A2:A3`, series: [{ name: "Value", values: `${sheet}!B2:B3` }] });
+  const source = async () => {
+    const built = await buildWorkbook(
+      {
+        locale: "en-US",
+        sheets: [
+          { name: "Input", cells: [{ ref: "A1", value: "Growth" }, { ref: "B1", value: 2 }] },
+          { name: "Calc", cells: [{ ref: "A2", value: "North" }, { ref: "A3", value: "South" }, { ref: "B2", formula: "=10*Input!B1" }, { ref: "B3", formula: "=20*Input!B1" }] },
+          { name: "Fixed", cells: [{ ref: "A2", value: "East" }, { ref: "A3", value: "West" }, { ref: "B2", value: 7 }, { ref: "B3", value: 8 }] },
+          { name: "Board", cells: [{ ref: "A1", value: "Charts" }], charts: [chart("Result", "Calc"), { ...chart("Fixed", "Fixed"), anchor: "E24" }] },
+        ],
+      },
+    );
+    if (!built.ok) throw new Error(built.feedback);
+    // The first edit saves the results and the chart caches.
+    return ok(await editWorkbook(built.bytes, { ops: [{ op: "set_range", sheet: "Calc", ref: "A2", values: [["Northern"]] }] })).bytes;
+  };
+
+  withLibreOffice("refreshes the chart and leaves a chart over other cells alone", async () => {
+    const src = await source();
+    expect(numbers(src, X)).toEqual([["20", "40"]]);
+    const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "B1", value: 5 }] }));
+    expect(part(r.bytes, "xl/worksheets/sheet2.xml")).toContain("<v>100</v>");
+    expect(numbers(r.bytes, X)).toEqual([["50", "100"]]);
+    expect(r.changes).toContain("1 chart cache refreshed");
+    expect(comparePackages(src, r.bytes).changed.filter((n) => n.includes("charts/"))).toEqual([X]);
+  });
+
+  withLibreOffice("keeps the saved numbers of a chart that reads a name or whole columns", async () => {
+    const pkg = new OfficePackage(await source());
+    const plain = pkg.need(X);
+    for (const range of ["Values", "$B:$B"]) {
+      pkg.write(X, plain.replace(/(<c:val>.*?<c:f>)[^<]*/s, (_m, head: string) => `${head}Calc!${range}`));
+      const r = ok(await editWorkbook(pkg.save().bytes, { ops: [{ op: "set_cell", sheet: "Calc", ref: "D1", value: 5 }] }));
+      expect(part(r.bytes, X)).toContain(`<c:f>Calc!${range}</c:f>`);
+      expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+    }
+  });
+
+  withLibreOffice("leaves every chart alone when no result changes", async () => {
+    const src = await source();
+    const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "C1", value: 5 }] }));
+    expect(comparePackages(src, r.bytes).changed.filter((n) => n.includes("charts/"))).toEqual([]);
+  });
+});

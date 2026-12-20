@@ -17,6 +17,8 @@ export interface RecalcReport {
   by: "libreoffice" | null;
   /** Cells with a formula result whose cached value changed. */
   updated: number;
+  /** The sheets of those cells. */
+  sheets: string[];
   errors: FormulaError[];
   note?: string;
 }
@@ -111,6 +113,8 @@ function changedValues(book: Book, values: Values): ValueChange[] {
   }
   return out;
 }
+
+const sheetsOf = (changes: readonly ValueChange[]): string[] => [...new Set(changes.map((c) => c.sheet))];
 
 function applyValues(book: Book, changes: readonly ValueChange[]): void {
   for (const part of new Set(changes.map((c) => c.part))) {
@@ -232,7 +236,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   const found = mode === "never" ? null : tools === undefined ? findOfficeTools() : tools;
   if (!found) {
     markFullCalc(book);
-    return { by: null, updated: 0, errors: [], note: mode === "never" ? "Formula results were not refreshed (recalc: never); Excel recalculates on open." : "LibreOffice is not installed here: formula results were not refreshed; Excel recalculates on open." };
+    return { by: null, updated: 0, sheets: [], errors: [], note: mode === "never" ? "Formula results were not refreshed (recalc: never); Excel recalculates on open." : "LibreOffice is not installed here: formula results were not refreshed; Excel recalculates on open." };
   }
   const { bytes } = book.pkg.save();
   const result = await recalcWorkbook(bytes, { tools: found });
@@ -266,7 +270,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   if (!kept.length) {
     applyValues(book, changes);
     if (hasDynamicArrays(book)) markFullCalc(book);
-    return { by: "libreoffice", updated: changes.length, errors: result.errors };
+    return { by: "libreoffice", updated: changes.length, sheets: sheetsOf(changes), errors: result.errors };
   }
 
   // With the saved results of the unknown functions in place as values, LibreOffice can compute most formulas
@@ -298,6 +302,7 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   return {
     by: "libreoffice",
     updated: applied.length,
+    sheets: sheetsOf(applied),
     errors: errors.filter((e) => !isFixed.has(cellKey(e.sheet, e.ref))),
     note: `LibreOffice cannot compute ${names.length} formula${names.length === 1 ? "" : "s"} (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}), so the saved results were kept. They, and the results that read them, can be out of date until Excel recalculates on open.`,
   };
@@ -342,6 +347,8 @@ export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): nu
       if (!sheet || !book.sheet(sheet) || !touched.has(sheet.toLowerCase())) continue;
       const cells = cellsOf(sheet);
       const pos = rangeCells(range, 10_000);
+      // A name or whole columns: the cells are not known here, so the saved points stay.
+      if (!pos.length) continue;
       // Text caches over numbers or dates hold formatted text: leave them to Excel.
       if (ref.local === "strRef" && pos.some((at) => cells.get(formatRef(at))?.numeric)) continue;
       const p = cache.name.split(":")[0];
