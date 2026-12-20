@@ -2,6 +2,7 @@ import { luminance, PALETTE, splitPlaceholders } from "@vatsonai/office-spec";
 import { rasteriseSvg } from "@vatsonai/office-render";
 import JSZip from "jszip";
 import { chartPalette, mix, textOn } from "./layout";
+import { sliceLabels } from "./round-chart";
 
 // Zip post-pass over pptxgenjs output: drop content-type overrides that point
 // at parts the engine never wrote (it declares one slideMaster override per
@@ -56,9 +57,10 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
     if (next !== xml) zip.file(part, next);
   }
 
+  const frames = await chartFrames(zip, [...parts]);
   for (const part of [...parts].filter((p) => /^ppt\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(part)!.async("string");
-    const next = stackLabels(sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont))));
+    const next = stackLabels(sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont)), frames.get(part)));
     if (next !== xml) zip.file(part, next);
   }
 
@@ -69,6 +71,21 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
   }
 
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+}
+
+/** Size in inches of the frame each chart part is shown in. */
+async function chartFrames(zip: JSZip, parts: readonly string[]): Promise<Map<string, { w: number; h: number }>> {
+  const out = new Map<string, { w: number; h: number }>();
+  for (const slide of parts.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))) {
+    const rels = (await zip.file(slide.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels"))?.async("string")) ?? "";
+    for (const frame of between(await zip.file(slide)!.async("string"), "<p:graphicFrame>", "</p:graphicFrame>")) {
+      const size = /<a:ext cx="(\d+)" cy="(\d+)"/.exec(frame);
+      const id = /<c:chart\b[^>]*\br:id="([^"]+)"/.exec(frame)?.[1];
+      const chart = id && new RegExp(`\\bId="${id}"[^>]*\\bTarget="[^"]*?(charts/chart\\d+\\.xml)"`).exec(rels)?.[1];
+      if (size && chart) out.set(`ppt/${chart}`, { w: Number(size[1]) / 914_400, h: Number(size[2]) / 914_400 });
+    }
+  }
+  return out;
 }
 
 /**
@@ -159,18 +176,6 @@ export function waterfallBase(xml: string): string {
   }
   if (!/<c:legendEntry>/.test(out)) out = out.replace(/(<c:legend>\s*<c:legendPos [^>]*\/>)/, "$1<c:legendEntry><c:idx val=\"0\"/><c:delete val=\"1\"/></c:legendEntry>");
   return out;
-}
-
-/** pptxgenjs gives all labels of a pie or doughnut one colour. Each share takes the colour that reads on its own slice. */
-export function sliceLabels(xml: string): string {
-  return xml.replace(/<c:(pieChart|doughnutChart)>[\s\S]*?<\/c:\1>/g, (group) => {
-    const index = (part: string) => /<c:idx val="(\d+)"/.exec(part)?.[1];
-    const fills = new Map(between(group, "<c:dPt>", "</c:dPt>").map((point) => [index(point), /<c:spPr>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(point)?.[1]]));
-    return group.replace(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g, (label) => {
-      const fill = fills.get(index(label));
-      return fill ? label.replace(/(<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val=")[0-9A-Fa-f]{6}/, (_m, head: string) => head + textOn(fill)) : label;
-    });
-  });
 }
 
 /**

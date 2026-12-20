@@ -21,6 +21,7 @@ import { cardsSlide, decisionSlide, marker } from "./cards";
 import { ICON_PATHS } from "./icons";
 import { finishMetadata, type Provenance } from "../metadata";
 import { LEVEL_LABELS_DEG, postProcessDeck } from "./post-pass";
+import { LEGEND_PT, roundChartBox, VALUE_LABEL_PT } from "./round-chart";
 
 // DeckSpec -> .pptx with pptxgenjs. The model chose slide kinds and words; every
 // position, size and colour is decided here from one grid (`geometry`), one size
@@ -738,27 +739,6 @@ function categoryLabels(categories: readonly string[], plotWidthIn: number): { c
 
 const CHART_TYPE = { column: "bar", bar: "bar", line: "line", area: "area", pie: "pie", doughnut: "doughnut" } as const;
 
-/** Legend text size on deck charts, in points. */
-const LEGEND_PT = 14;
-/** Legend swatch, its spacing and padding beside the longest label. */
-const LEGEND_KEY_IN = 0.45;
-/** Space kept between the pie and its legend, and round the pair. */
-const PIE_LEGEND_GAP_IN = 0.3;
-
-/**
- * Frame for a pie or doughnut with its legend on the right. A round plot keeps
- * its aspect, and Office and LibreOffice centre it in what the legend leaves
- * while pinning the legend to the frame's right edge, so a full-width frame
- * drew the legend about 3 in from the pie (office-render `detachedPieLegends`).
- * The frame is cut to the pie (its height) plus the legend's measured width and
- * centred in the body, so pie and key read as one figure.
- */
-export function roundChartBox(box: { x: number; y: number; w: number; h: number }, categories: readonly string[]) {
-  const legendW = Math.max(0, ...categories.map((cat) => textWidth(cat, LEGEND_PT))) + LEGEND_KEY_IN;
-  const w = Math.min(box.w, box.h + PIE_LEGEND_GAP_IN * 3 + legendW);
-  return { ...box, x: box.x + (box.w - w) / 2, w };
-}
-
 function chartSlide(ctx: Ctx, slide: Extract<SlideSpec, { kind: "chart" }>, path: string): Slide {
   const { g, c } = ctx;
   const s = contentSlide(ctx, slide.title, path);
@@ -1040,7 +1020,7 @@ function addPlainChart(ctx: Ctx, s: Slide, chart: DeckChartSpec, box: { x: numbe
     legendFontSize: LEGEND_PT,
     legendColor: c.ink,
     dataLabelFontFace: ctx.bodyFont,
-    dataLabelFontSize: 14,
+    dataLabelFontSize: VALUE_LABEL_PT,
     dataLabelColor: round ? textOn(c.accent) : c.ink,
     dataLabelFormatCode: numFmt,
     lang: ctx.lang,

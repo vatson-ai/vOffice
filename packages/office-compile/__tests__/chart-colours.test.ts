@@ -37,6 +37,7 @@ async function parts(chart: Chart, colors?: Colors) {
 
 const firstFill = (xml: string) => /<c:spPr>[\s\S]*?<a:srgbClr val="([0-9A-F]{6})"/.exec(xml)![1]!;
 const blocks = (xml: string, tag: string) => xml.match(new RegExp(`<c:${tag}>[\\s\\S]*?</c:${tag}>`, "g")) ?? [];
+const textColour = (xml: string) => /<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-F]{6})"/.exec(xml)?.[1];
 const lines = (n: number): Chart => ({ type: "line", categories: ["Q1", "Q2"], series: Array.from({ length: n }, (_, i) => ({ name: `S${i}`, values: [i, i + 1] })) });
 const pie = (n: number): Chart => ({ type: "pie", categories: Array.from({ length: n }, (_, i) => `C${i}`), series: [{ name: "Share", values: Array.from({ length: n }, () => 1) }] });
 
@@ -83,7 +84,7 @@ describe("deck chart colours", () => {
     for (const type of ["pie", "doughnut"] as const) {
       const { chart } = await parts({ ...pie(8), type }, colors);
       const slices = blocks(chart, "dPt").map(firstFill);
-      const labels = blocks(chart, "dLbl").map((xml) => /<a:srgbClr val="([0-9A-F]{6})"/.exec(xml)![1]!);
+      const labels = blocks(chart, "dLbl").map((xml) => textColour(xml)!);
       expect(labels).toHaveLength(8);
       labels.forEach((colour, i) => expect(contrastRatio(colour, slices[i]!)).toBeGreaterThanOrEqual(4));
     }
@@ -104,7 +105,6 @@ describe("value labels inside deck bars", () => {
     ["columns stacked to 100%", stack("column", "percent")],
     ["stacked bars", stack("bar", true)],
   ];
-  const textColour = (xml: string) => /<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-F]{6})"/.exec(xml)?.[1];
   const labelFill = (xml: string) => /<c:numFmt\b[^>]*\/><c:spPr><a:solidFill><a:srgbClr val="([0-9A-F]{6})"/.exec(xml)?.[1];
   const barSeries = (xml: string) => blocks(blocks(xml, "barChart")[0]!, "ser");
 
