@@ -89,3 +89,59 @@ describe("deck chart colours", () => {
     }
   });
 });
+
+describe("value labels inside deck bars", () => {
+  const stack = (type: "column" | "bar", stacked: true | "percent"): Chart => ({
+    type,
+    stacked,
+    showValues: true,
+    categories: ["North", "South"],
+    series: [120, 80, 60, 3].map((v, i) => ({ name: `S${i}`, values: [v, v + 5] })),
+  });
+  const bridge: Chart = { type: "waterfall", showValues: true, totalLast: true, categories: ["2025", "Price", "Churn", "2026"], series: [{ name: "EBIT", values: [1200, 300, -8, 1492] }] };
+  const STACKS: [string, Chart][] = [
+    ["stacked columns", stack("column", true)],
+    ["columns stacked to 100%", stack("column", "percent")],
+    ["stacked bars", stack("bar", true)],
+  ];
+  const textColour = (xml: string) => /<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-F]{6})"/.exec(xml)?.[1];
+  const labelFill = (xml: string) => /<c:numFmt\b[^>]*\/><c:spPr><a:solidFill><a:srgbClr val="([0-9A-F]{6})"/.exec(xml)?.[1];
+  const barSeries = (xml: string) => blocks(blocks(xml, "barChart")[0]!, "ser");
+
+  it.each(STACKS.flatMap(([name, chart]) => THEMES.map(([theme, colors]) => [name, theme, chart, colors] as const)))("read on their own segment in %s with %s", async (_name, _theme, spec, colors) => {
+    const { chart } = await parts(spec, colors);
+    const series = barSeries(chart);
+    expect(series).toHaveLength(4);
+    for (const ser of series) {
+      const labels = blocks(ser, "dLbls")[0]!;
+      expect(contrastRatio(textColour(labels)!, firstFill(ser))).toBeGreaterThanOrEqual(4);
+      expect(labelFill(labels)).toBe(firstFill(ser));
+    }
+  });
+
+  it("read on the bars of a waterfall, and leave the empty cells without a box", async () => {
+    const { chart } = await parts(bridge);
+    const [base, ...shown] = barSeries(chart);
+    expect(blocks(base!, "dLbls")[0]).toBe('<c:dLbls><c:delete val="1"/></c:dLbls>');
+    const points = shown.map((ser) => {
+      const labels = blocks(ser, "dLbls")[0]!;
+      expect(contrastRatio(textColour(labels.replace(/<c:dLbl>[\s\S]*<\/c:dLbl>/, ""))!, firstFill(ser))).toBeGreaterThanOrEqual(4);
+      expect(labelFill(labels.replace(/<c:dLbl>[\s\S]*<\/c:dLbl>/, ""))).toBeUndefined();
+      return blocks(labels, "dLbl").map((label) => {
+        expect(labelFill(label)).toBe(firstFill(ser));
+        expect(textColour(label)).toBe("FFFFFF");
+        return Number(/<c:idx val="(\d+)"/.exec(label)![1]);
+      });
+    });
+    expect(points).toEqual([[0, 3], [1], [2]]);
+  });
+
+  it("stay dark above columns that stand side by side", async () => {
+    const { chart } = await parts({ ...stack("column", true), stacked: undefined });
+    for (const ser of barSeries(chart)) {
+      const labels = blocks(ser, "dLbls")[0]!;
+      expect(textColour(labels)).toBe("1F2937");
+      expect(labelFill(labels)).toBeUndefined();
+    }
+  });
+});
