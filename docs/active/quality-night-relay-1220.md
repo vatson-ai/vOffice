@@ -14,20 +14,21 @@
 
 ## For the founder
 
-- The work is on the mission, but narrow so far: all nine changes are for Excel, and most of the last ones are about long text and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
+- The work is on the mission, but narrow so far: all ten changes are for Excel. The last one is about safe edits, most of the ones before it about long text and the print. Word and PowerPoint have no change yet. The backlog now puts other work ahead of more sheet note cases.
 - The new Excel layouts were rendered in LibreOffice only. Open one workbook with charts and notes in Excel before you merge.
 - A long text alone in its row is now saved as a merged, wrapped cell (for example A1:H1). It stays editable, but the merge is new in the file.
+- An edited workbook now keeps a saved result that LibreOffice cannot compute (add-ins, LAMBDA, cube and pivot functions). The edit warns about it and the file asks Excel to recalculate on open. Such an edit takes one more LibreOffice run, about 2 seconds here. Not checked in Excel itself.
 - Nothing on this branch is merged or released. After you merge, the next daily release ships it.
 
 ## Health
 
-2026-12-20 at `1a97e36`, run one at a time on Node 26.8.1 (the repository asks for Node 24). All green:
+2026-12-20 at `32128be` (`pack:check` at `1a97e36`), run one at a time on Node 26.8.1 (the repository asks for Node 24). All green:
 
 | Gate | Result |
 |---|---|
 | `pnpm verify` | exit 0. Every test passes, 1 skipped in eve-office. No test was skipped or removed on this branch. |
 | `pnpm scorecard` | exit 0. 9/9 briefs pass, none worse than the baseline. |
-| `pnpm validate:ooxml --tests` | exit 0. 0 errors in 1025 files. 5 warnings, all for a test sheet named "History", which Excel opens according to the note in `semantic.ts`. |
+| `pnpm validate:ooxml --tests` | exit 0. 0 errors in 1033 files. 6 warnings, all for a test sheet named "History", which Excel opens according to the note in `semantic.ts`. |
 | `pnpm --filter docs generate:check` | exit 0. |
 | `pnpm pack:check` | exit 0. 10 packages. |
 
@@ -45,6 +46,7 @@ Before the first change, at `48cf6e9`: `pnpm verify` and `pnpm scorecard` exit 0
 - `setColumnWidth(col, 0)` hides a column in the Excel engine and keeps a width set before it. Charts and comments are then placed past it.
 - The default locale prints on Letter paper. `printedWidthPx` in `print.ts` gives the width text may use before it shrinks the print.
 - The Excel engine drops a bad table or defined name without an error. `nameProblem` in `check-workbook.ts` holds the rule; a name that passes it must reach the saved file.
+- LibreOffice cannot compute everything Excel can. Before you trust an error from a recalculation of a file made elsewhere, compare it with a recalculation of the file before the edit.
 
 ## Backlog
 
@@ -52,7 +54,10 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 
 - [x] A long text cell shrinks the print like a long note did. Done in 5a7a7a6.
 - [x] A table whose name looks like a cell reference vanishes without a word. Done in 78b453a.
-- [ ] Issue 33. Round-trip suite, first part: for a small set of .docx, .xlsx and .pptx files an empty plan changes no bytes and a targeted edit changes only its target. Use files made in this repository. Fix what it finds in separate items.
+- [x] Issue 33, first part. Round-trip suite over the nine example files and three hand-written files, in `packages/office-edit/__tests__/roundtrip.test.ts`. Done in 32128be.
+- [ ] An edit that changes no value still recalculates the workbook. Seen: `set_column_width` on one sheet rewrote `TODAY()` and `TEXTSPLIT` results on another sheet. The code runs the same path for a style-only `set_cell`, which also drops `calcChain.xml`. Skip the recalculation when no op changes a value, a formula or the place of a cell.
+- [ ] Issue 33, second part. Add files saved by LibreOffice with fields, existing tracked changes, merged cells and manual numbering, and more ops than text and cell edits. A one-off probe of 17 LibreOffice copies (first text replaced, or A1 set to italic) found nothing wrong.
+- [ ] A formula that hides an add-in error, such as `IFERROR(MYADDIN(A1),0)`, can still get LibreOffice's fallback value in place of the saved one. Only results that turn into an error are compared with the file before the edit. Reproduce it first.
 - [ ] R13. Deck chart and number proportions. Render long titles and labels, one and two numbers, and both aspect ratios.
 - [ ] R12, R20. A financial workbook recipe with separate inputs and formula outputs. Changing growth must update the outputs and the chart caches.
 - [ ] R14, R25. Deck action owners and dates line up. Flag a slide that is too dense to read, and prove a two-slide repair that keeps every fact.
@@ -88,6 +93,8 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
   Gates: build, typecheck, lint, `check:repo` exit 0. Tests pass in office-compile (383), office-tools, ai-sdk-office, office-mcp and eve-office (78, 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1047 files. Docs `generate:check` not run: no schema or docs change. Not checked in Excel itself, only in LibreOffice.
 - 78b453a Table names that the file would lose are spec errors. Test first: 12 of 13 new spec tests failed (the 13th guards names that work). Probed 40 names on the engine: besides "Q1" and "FY2026" it drops "R2_sales", "C2_costs", "TRUE" and "RC", and it drops defined names by the same rule. A table name used twice, or also used as a defined name, crashed the build. Rendered: "Q1" printed a blank header row; with the suggested "Table_Q1" the header is there. A compile test checks that each accepted name in a list of 23 is in the saved file.
   Gates: build, typecheck, lint, `check:repo`, docs `generate:check` exit 0. Tests pass in all ten packages (office-spec 110, office-compile 385, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml` not run: only the spec check changed, not the writer.
+- 32128be Edits keep Excel results that LibreOffice cannot compute. Found by the new round-trip probe: a changed label on one sheet turned eight saved results on another into `#NAME?`, `#VALUE!` or `#REF!`. Test first: 4 of 5 recalculation tests failed; the 25 round-trip tests passed. Rendered before and after: a chart over an add-in column was empty and its cells read `#NAME?`; now the numbers and bars stay. Errors that the edit causes are still written and reported.
+  Gates: `pnpm verify`, docs `generate:check` exit 0 (office-edit 98 tests, eve-office 78 and 1 skipped). Scorecard 9/9, none worse. `validate:ooxml --tests` 0 errors in 1033 files. Not checked in Excel itself, only in LibreOffice.
 
 ## Landed
 
@@ -100,3 +107,4 @@ Ordered by value, best first. R numbers are the items in [the first quality rela
 - 837dacb Excel sheet notes stay on the page of their table.
 - 5a7a7a6 Excel prints stay readable with a long text cell.
 - 78b453a Table names that Excel files would lose are spec errors.
+- 32128be Workbook edits keep results that LibreOffice cannot compute, with a round-trip suite (issue 33, first part).
