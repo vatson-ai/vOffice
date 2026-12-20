@@ -84,6 +84,13 @@ function namedAreas(book: Book): Map<string, Area[]> {
   return out;
 }
 
+/** The sheets that a formula reads, also through names and tables, in lower case. */
+export function sheetsBehind(book: Book, formula: string): string[] {
+  const named = namedAreas(book);
+  const areas = [...areasIn(formula, undefined), ...words(bare(formula)).flatMap((w) => named.get(w.toLowerCase()) ?? [])];
+  return [...new Set(areas.map((a) => a.sheet))];
+}
+
 /**
  * The formula cells that call a function LibreOffice does not have, that are in `failed`,
  * or that read such a cell directly or through other cells. Keys are from `cellKey`.

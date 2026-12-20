@@ -1,10 +1,11 @@
 import { findOfficeTools, recalcWorkbook, type FormulaError, type OfficeTools } from "@vatsonai/office-render";
 import { OfficePackage } from "../package";
-import { formatRef, parseRef, rangeCells, splitSheetRef } from "../refs";
+import { formatRef, parseRef } from "../refs";
 import { applySplices, attr, decodeXml, descendants, escapeText, inner, kid, kids, parseXml, path, startTag, withAttr, type Splice } from "../xml";
 import { Book } from "./book";
 import { addMissingCells } from "./blocks";
 import { resultCells, unshare } from "./cells";
+import { chartCellReader } from "./chart-cells";
 import { callsUnknown, cellKey, restsOnUncomputed } from "./uncomputed";
 
 // Keeping cached values coherent after an edit: formula results come from a
@@ -308,11 +309,15 @@ export async function recalc(book: Book, mode: "auto" | "never", tools: OfficeTo
   };
 }
 
-/** Rebuilds chart caches from the cells they point at; returns the count of caches changed. */
-export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): number {
+/**
+ * Rebuilds chart caches from the cells they point at. Returns the count of caches changed, and by chart part
+ * the references to touched sheets whose cells only Excel can tell.
+ */
+export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): { changed: number; unread: Map<string, string[]> } {
+  const unread = new Map<string, string[]>();
   const pkg = book.pkg;
   const charts = pkg.names.filter((n) => /^xl\/charts\/chart[^/]*\.xml$/.test(n));
-  if (!charts.length) return 0;
+  if (!charts.length) return { changed: 0, unread };
   const cellText = new Map<string, Map<string, { text: string; numeric: boolean }>>();
   const cellsOf = (sheet: string) => {
     const key = sheet.toLowerCase();
@@ -334,6 +339,7 @@ export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): nu
     }
     return m;
   };
+  const read = chartCellReader(book);
   let changed = 0;
   for (const name of charts) {
     const xml = pkg.need(name);
@@ -343,18 +349,20 @@ export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): nu
       const f = kid(ref, "f");
       const cache = kid(ref, ref.local === "numRef" ? "numCache" : "strCache");
       if (!f || !cache || cache.selfClosing) continue;
-      const { sheet, range } = splitSheetRef(decodeXml(inner(xml, f)));
-      if (!sheet || !book.sheet(sheet) || !touched.has(sheet.toLowerCase())) continue;
-      const cells = cellsOf(sheet);
-      const pos = rangeCells(range, 10_000);
-      // A name or whole columns: the cells are not known here, so the saved points stay.
-      if (!pos.length) continue;
+      const source = decodeXml(inner(xml, f));
+      const { cells: pos, sheets } = read(source);
+      if (!sheets.some((sheet) => touched.has(sheet))) continue;
+      if (!pos) {
+        unread.set(name, [...new Set([...(unread.get(name) ?? []), source])]);
+        continue;
+      }
+      const cellAt = ({ sheet, at }: (typeof pos)[number]) => cellsOf(sheet).get(formatRef(at));
       // Text caches over numbers or dates hold formatted text: leave them to Excel.
-      if (ref.local === "strRef" && pos.some((at) => cells.get(formatRef(at))?.numeric)) continue;
+      if (ref.local === "strRef" && pos.some((p) => cellAt(p)?.numeric)) continue;
       const p = cache.name.split(":")[0];
       const pts: string[] = [];
-      pos.forEach((at, i) => {
-        const c = cells.get(formatRef(at));
+      pos.forEach((cell, i) => {
+        const c = cellAt(cell);
         if (!c || c.text === "") return;
         if (ref.local === "numRef" && !c.numeric) return;
         pts.push(`<${p}:pt idx="${i}"><${p}:v>${escapeText(c.text)}</${p}:v></${p}:pt>`);
@@ -370,5 +378,5 @@ export function refreshChartCaches(book: Book, touched: ReadonlySet<string>): nu
     }
     if (splices.length) pkg.write(name, applySplices(xml, splices));
   }
-  return changed;
+  return { changed, unread };
 }

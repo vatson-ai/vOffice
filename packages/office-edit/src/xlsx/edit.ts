@@ -10,7 +10,7 @@ import { claimCells, isOneCell, resultBlocks } from "./blocks";
 import { findRow, needSheet, resolveCell, translateFormula, writeCell } from "./cells";
 import { dropCalcChain, lacksResults, recalc, refreshChartCaches, usesShownPrecision, type CellMove } from "./recalc";
 import { applyRowOp, copyRowStyle } from "./rows";
-import { updateWorkbookChart } from "./charts";
+import { sheetCharts, updateWorkbookChart } from "./charts";
 import { addSheet, renameSheet } from "./sheets";
 import { insertJoinsBlock, rangesEndingAbove } from "./totals";
 import { deleteSheet, setColumnWidth, topLeft } from "./more";
@@ -195,8 +195,14 @@ export async function editWorkbook(bytes: Uint8Array, plan: WorkbookEditPlanInpu
   for (const e of r.errors.slice(0, 10)) warnings.push(`'${e.sheet}'!${e.ref}${e.formula ? ` =${e.formula}` : ""} evaluates to ${e.error}`);
   // A chart also goes stale when its numbers rest on an edited cell of another sheet.
   for (const s of r.sheets) touched.add(s.toLowerCase());
-  const charts = refreshChartCaches(book, touched);
+  const { changed: charts, unread } = refreshChartCaches(book, touched);
   if (charts) changes.push(`${charts} chart cache${charts === 1 ? "" : "s"} refreshed`);
+  if (unread.size) {
+    const stale = book.sheets().flatMap((s) =>
+      sheetCharts(book, s).flatMap(({ part, title }, i) => (unread.has(part) ? [`'${s.name}' chart ${i + 1}${title ? ` "${title}"` : ""} (${unread.get(part)!.join(", ")})`] : [])),
+    );
+    if (stale.length) warnings.push(`These charts read a name with a formula, or whole columns or rows. Their saved numbers were not refreshed and can be old until Excel opens the file: ${stale.slice(0, 5).join("; ")}${stale.length > 5 ? `; ... (${stale.length - 5} more)` : ""}. To refresh them here, give plain ranges with update_chart.`);
+  }
   // A #REF! a row delete left behind is worth a warning even without a recalc.
   for (const [name, n] of refErrors()) if (n > (refsBefore.get(name) ?? 0)) warnings.push(`Sheet '${name}' has ${n - (refsBefore.get(name) ?? 0)} new #REF! reference${n - (refsBefore.get(name) ?? 0) === 1 ? "" : "s"} after the edit: a formula read a deleted row`);
 

@@ -409,6 +409,51 @@ describe("charts over results that an edit on another sheet changes", () => {
     }
   });
 
+  describe("through names and lists of ranges", () => {
+    // The first chart reads `values`; `names` are the defined names of the workbook.
+    const reading = async (values: string, names = "") => {
+      const pkg = new OfficePackage(await source());
+      pkg.write(X, pkg.need(X).replace(/(<c:val>.*?<c:f>)[^<]*/s, (_m, head: string) => head + values));
+      if (names) pkg.write("xl/workbook.xml", pkg.need("xl/workbook.xml").replace("</sheets>", `</sheets><definedNames>${names}</definedNames>`));
+      return pkg.save().bytes;
+    };
+    const grow = async (src: Uint8Array) => ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "B1", value: 5 }] }));
+
+    withLibreOffice.each([
+      ["a name", "[0]!Vals", '<definedName name="Vals">Calc!$B$2:$B$3</definedName>'],
+      ["a name that stands for another name", "[0]!Vals", '<definedName name="Base">Calc!$B$2:$B$3</definedName><definedName name="Vals">Base</definedName>'],
+      ["a name that a sheet has for itself", "Calc!Vals", '<definedName name="Vals">Fixed!$B$2:$B$3</definedName><definedName name="Vals" localSheetId="1">Calc!$B$2:$B$3</definedName>'],
+      ["a list of cells", "(Calc!$B$2,Calc!$B$3)", ""],
+      ["a name for a list", "[0]!Vals", '<definedName name="Vals">Calc!$B$2,Calc!$B$3</definedName>'],
+    ])("refreshes a chart that reads %s", async (_what, values, names) => {
+      const r = await grow(await reading(values, names));
+      expect(numbers(r.bytes, X)).toEqual([["50", "100"]]);
+      expect(part(r.bytes, X)).toContain(`<c:f>${values}</c:f>`);
+      expect(r.warnings).toEqual([]);
+    });
+
+    withLibreOffice.each([
+      ["a name with a formula", "[0]!Vals", '<definedName name="Vals">OFFSET(Calc!$B$2,0,0,2,1)</definedName>'],
+      ["whole columns", "Calc!$B:$B", ""],
+    ])("says that a chart over %s can be old", async (_what, values, names) => {
+      const src = await reading(values, names);
+      const r = await grow(src);
+      expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+      expect(r.warnings).toHaveLength(1);
+      expect(r.warnings[0]).toContain(`'Board' chart 1 "Result" (${values})`);
+      // An edit of a sheet that the chart does not read has nothing to warn about.
+      expect(ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Fixed", ref: "B2", value: 9 }] })).warnings).toEqual([]);
+    });
+
+    withLibreOffice("leaves a chart alone when its name is missing, broken, constant or in another workbook", async () => {
+      for (const [values, names] of [["[0]!Gone", ""], ["[0]!Vals", '<definedName name="Vals">Calc!#REF!</definedName>'], ["[0]!Vals", '<definedName name="Vals">{20,40}</definedName>'], ["[1]Calc!$B$2:$B$3", ""], ["[0]!Vals", '<definedName name="Vals">Vals</definedName>']] as const) {
+        const r = await grow(await reading(values, names));
+        expect(numbers(r.bytes, X)).toEqual([["20", "40"]]);
+        expect(r.warnings.filter((w) => w.includes("chart"))).toEqual([]);
+      }
+    });
+  });
+
   withLibreOffice("leaves every chart alone when no result changes", async () => {
     const src = await source();
     const r = ok(await editWorkbook(src, { ops: [{ op: "set_cell", sheet: "Input", ref: "C1", value: 5 }] }));
