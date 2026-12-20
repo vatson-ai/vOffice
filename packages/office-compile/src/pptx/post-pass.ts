@@ -1,8 +1,9 @@
 import { luminance, PALETTE, splitPlaceholders } from "@vatsonai/office-spec";
 import { rasteriseSvg } from "@vatsonai/office-render";
 import JSZip from "jszip";
-import { chartPalette, mix, textOn } from "./layout";
+import { chartPalette, mix } from "./layout";
 import { sliceLabels } from "./round-chart";
+import { stackLabels } from "./stack-labels";
 
 // Zip post-pass over pptxgenjs output: drop content-type overrides that point
 // at parts the engine never wrote (it declares one slideMaster override per
@@ -60,7 +61,7 @@ export async function postProcessDeck(bytes: Uint8Array, lang: string, bodyFont:
   const frames = await chartFrames(zip, [...parts]);
   for (const part of [...parts].filter((p) => /^ppt\/charts\/chart\d+\.xml$/.test(p))) {
     const xml = await zip.file(part)!.async("string");
-    const next = stackLabels(sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont)), frames.get(part)));
+    const next = stackLabels(sliceLabels(waterfallBase(fixChart(xml, lang, bodyFont)), frames.get(part)), frames.get(part));
     if (next !== xml) zip.file(part, next);
   }
 
@@ -176,37 +177,6 @@ export function waterfallBase(xml: string): string {
   }
   if (!/<c:legendEntry>/.test(out)) out = out.replace(/(<c:legend>\s*<c:legendPos [^>]*\/>)/, "$1<c:legendEntry><c:idx val=\"0\"/><c:delete val=\"1\"/></c:legendEntry>");
   return out;
-}
-
-/**
- * Value labels inside stacked bars: the text colour that reads on the bar, on a
- * box in the bar's colour. The box only shows where a bar is thinner than its
- * label. A number format that hides zeros gets a box per point, so an empty
- * label draws none and a value typed in later still has its label.
- */
-export function stackLabels(xml: string): string {
-  return xml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (group) => {
-    if (!/<c:grouping val="(?:stacked|percentStacked)"\/>/.test(group)) return group;
-    return group.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
-      const fill = /<c:spPr>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(ser)?.[1];
-      const labels = between(ser, "<c:dLbls>", "</c:dLbls>")[0];
-      if (!fill || !labels?.includes('<c:showVal val="1"/>')) return ser;
-      const inner = labels
-        .slice("<c:dLbls>".length, -"</c:dLbls>".length)
-        .replace(/(<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val=")[0-9A-Fa-f]{6}/, (_m, head: string) => head + textOn(fill));
-      const boxed = inner.replace(/<c:numFmt\b[^>]*\/>/, (tag) => `${tag}<c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr>`);
-      const hidesZeros = /<c:numFmt formatCode="[^";]*;[^";]*;;/.test(inner);
-      const point = boxed.replace(/<c:showLeaderLines\b[^>]*\/>/, "");
-      const points = hidesZeros ? shownPoints(ser).map((idx) => `<c:dLbl><c:idx val="${idx}"/>${point}</c:dLbl>`).join("") : "";
-      return ser.replace(labels, () => `<c:dLbls>${hidesZeros ? points + inner : boxed}</c:dLbls>`);
-    });
-  });
-}
-
-/** Indexes of the points of a series whose saved value is not zero. */
-function shownPoints(ser: string): string[] {
-  const values = between(ser, "<c:val>", "</c:val>")[0] ?? "";
-  return [...values.matchAll(/<c:pt idx="(\d+)"><c:v>([^<]*)<\/c:v>/g)].filter((m) => Number(m[2]) !== 0).map((m) => m[1]!);
 }
 
 /**
