@@ -54,8 +54,8 @@
     "prepack": "node ../../tooling/copy-legal.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/node": "^2.1.2",
-    "@modelcontextprotocol/server": "^2.5.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@vatsonai/office-tools": "workspace:^",
     "zod": "catalog:"
   },

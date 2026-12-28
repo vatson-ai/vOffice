@@ -15,7 +15,7 @@ catalog:
   "jszip": "^3.10.2"
   "roboto-fontface": "0.10.0"
   "tsup": "^9.0.0"
-  "turbo": "2.11.14"
+  "turbo": "2.11.17"
   "typescript": "^5.9.3"
   "vitest": "^5.1.2"
   "wasm-xlsxwriter": "0.13.3"
