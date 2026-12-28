@@ -17,7 +17,7 @@
     "eval:quality": "eve eval --tag quality"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.107",
+    "@ai-sdk/openai-compatible": "^3.0.110",
     "@vatsonai/eve-office": "workspace:*",
     "@vatsonai/office-compile": "workspace:*",
     "@vatsonai/office-read": "workspace:*",
